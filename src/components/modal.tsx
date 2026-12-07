@@ -59,7 +59,7 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="w-full max-w-md rounded-t-lg border border-line bg-white shadow-lg outline-none sm:rounded-lg"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-xl border border-line bg-white shadow-lg outline-none sm:rounded-xl"
         onClick={(event) => event.stopPropagation()}
       >
         {children}

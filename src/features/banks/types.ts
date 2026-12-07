@@ -5,10 +5,9 @@ export interface BankDefinition {
   name: string;
   shortName: string;
   bankCode: string;
-  initial: string;
-  brandColor: string;
-  logoBg: string;
   logoText: string;
+  logoBg: string;
+  logoTextColor: string;
 }
 
 export interface BankAccount {

@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
-import { MyBanks } from "@/features/banks/components/my-banks";
+import { Today } from "@/features/today/components/today";
+
 export const metadata: Metadata = {
-  title: "My Banks | CommitWise",
-  description: "Connect and manage your bank accounts in CommitWise.",
+  title: "Today | CommitWise",
+  description:
+    "Your safe-to-spend amount, purchase checks, bank accounts and upcoming commitments for today.",
 };
 
 export default function Page() {
-  return <MyBanks />;
+  return <Today />;
 }

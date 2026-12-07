@@ -1,10 +1,6 @@
-export function formatRm(amount: number): string {
-  return new Intl.NumberFormat("en-MY", {
-    style: "currency",
-    currency: "MYR",
-    minimumFractionDigits: 2,
-  }).format(amount);
-}
+// Re-exported from the shared lib; the feature-local path keeps existing
+// imports working. New code should import from "@/lib/format".
+export { formatRm, formatTransactionDate } from "@/lib/format";
 
 export function formatRelativeTime(iso: string): string {
   const then = new Date(iso).getTime();
@@ -30,12 +26,5 @@ export function formatDateTime(iso: string): string {
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
-  }).format(new Date(iso));
-}
-
-export function formatTransactionDate(iso: string): string {
-  return new Intl.DateTimeFormat("en-MY", {
-    day: "numeric",
-    month: "short",
   }).format(new Date(iso));
 }

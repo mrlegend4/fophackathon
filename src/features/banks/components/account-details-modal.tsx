@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import type { Bank, Transaction } from "../types";
 import { getTransactionsForAccount } from "../data/mock-banks";
 import { formatRm, formatDateTime, formatTransactionDate } from "../lib/format";
-import { BankLogo } from "./bank-logo";
-import { Button } from "./button";
+import { BankLogo } from "@/components/bank-logo";
+import { Button } from "@/components/button";
 import { StatusBadge } from "./status-badge";
-import { Modal } from "./modal";
+import { Modal } from "@/components/modal";
 
 interface AccountDetailsModalProps {
   bank: Bank | null;

@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { BANK_DEFINITIONS } from "../data/mock-banks";
-import { Modal } from "./modal";
-import { Button } from "./button";
-import { BankLogo } from "./bank-logo";
+import { Modal } from "@/components/modal";
+import { Button } from "@/components/button";
+import { BankLogo } from "@/components/bank-logo";
 
 type Step = "select" | "authorising" | "success";
 
