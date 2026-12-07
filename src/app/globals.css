@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+@theme {
+  --color-surface: #ffffff;
+  --color-canvas: #f7f8fa;
+  --color-navy: #0a2540;
+  --color-muted: #4f5b76;
+  --color-indigo: #635bff;
+  --color-indigo-hover: #5851db;
+  --color-indigo-pressed: #4f46c4;
+  --color-line: #e3e8ee;
+  --color-line-strong: #d5dae2;
+  --color-faint: #f6f9fc;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+}
+
+a,
+button,
+summary,
+select,
+label,
+input,
+[role="button"],
+[role="tab"] {
+  cursor: pointer;
+}
+
+button:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed;
+}
