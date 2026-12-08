@@ -37,10 +37,10 @@ export const FINANCIALS = {
 
 export const SPENDING_CATEGORIES: SpendingCategory[] = [
   { name: "Food & Dining", amount: 864, color: "#635BFF" },
-  { name: "Transport", amount: 648, color: "#7A72F0" },
+  { name: "Transport", amount: 648, color: "#5851DB" },
   { name: "Shopping", amount: 486, color: "#0A2540" },
-  { name: "Bills & Utilities", amount: 378, color: "#00927E" },
-  { name: "Others", amount: 324, color: "#8A84FF" },
+  { name: "Bills & Utilities", amount: 378, color: "#0E9F6E" },
+  { name: "Others", amount: 324, color: "#8E8AF5" },
 ];
 
 export const UPCOMING_REPAYMENTS: Repayment[] = [

@@ -1,55 +1,49 @@
 package com.commitwise.transaction;
 
 import com.commitwise.bank.BankAccount;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
+import com.commitwise.exception.InvalidTransactionException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-@Entity
-@Table(name = "transactions")
+/**
+ * A bank transaction. Storage is a plain array in
+ * TransactionFileStore; identity is assigned by the store.
+ */
 public class Transaction {
 
     public enum Type {
         INCOME, EXPENSE, TRANSFER
     }
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "bank_account_id")
-    private BankAccount bankAccount;
-
-    private String merchant;
-
-    private String category;
-
-    private BigDecimal amount;
-
-    @Enumerated(EnumType.STRING)
-    private Type type;
-
-    private LocalDate transactionDate;
-
-    protected Transaction() {
-    }
+    private final BankAccount bankAccount;
+    private final String merchant;
+    private final String category;
+    private final BigDecimal amount;
+    private final Type type;
+    private final LocalDate transactionDate;
 
     public Transaction(BankAccount bankAccount, String merchant, String category,
                        BigDecimal amount, Type type, LocalDate transactionDate) {
+        if (bankAccount == null) {
+            throw new InvalidTransactionException("bankAccount must not be null");
+        }
+        if (merchant == null || merchant.isBlank()) {
+            throw new InvalidTransactionException("merchant must not be blank");
+        }
+        if (amount == null || amount.signum() < 0) {
+            throw new InvalidTransactionException("amount must be zero or positive");
+        }
+        if (type == null) {
+            throw new InvalidTransactionException("type must not be null");
+        }
+        if (transactionDate == null) {
+            throw new InvalidTransactionException("transactionDate must not be null");
+        }
         this.bankAccount = bankAccount;
         this.merchant = merchant;
-        this.category = category;
+        this.category = category == null ? "" : category;
         this.amount = amount;
         this.type = type;
         this.transactionDate = transactionDate;
@@ -57,6 +51,10 @@ public class Transaction {
 
     public Long getId() {
         return id;
+    }
+
+    public void assignId(Long id) {
+        this.id = id;
     }
 
     public BankAccount getBankAccount() {

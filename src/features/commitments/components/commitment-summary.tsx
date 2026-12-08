@@ -1,10 +1,10 @@
 import {
-  CalendarDays,
-  CheckCircle2,
-  TrendingUp,
-  Sparkles,
-  Info,
-} from "lucide-react";
+  CalendarDaysIcon,
+  CheckCircleIcon,
+  TrendingUpIcon,
+  SparklesIcon,
+  InfoIcon,
+} from "@/components/icons";
 import { formatRmCompact } from "@/lib/format";
 
 interface CommitmentSummaryProps {
@@ -24,24 +24,24 @@ export function CommitmentSummary({
     {
       label: "Monthly Commitments",
       value: formatRmCompact(monthlyTotal),
-      icon: CalendarDays,
+      icon: CalendarDaysIcon,
       iconClass: "bg-indigo/10 text-indigo-pressed",
     },
     {
       label: "Active Commitments",
       value: `${activeCount}`,
-      icon: CheckCircle2,
+      icon: CheckCircleIcon,
       iconClass: "bg-[#0E9F6E]/10 text-[#0E9F6E]",
     },    {
       label: "Upcoming This Month",
       value: formatRmCompact(upcomingThisMonth),
-      icon: TrendingUp,
+      icon: TrendingUpIcon,
       iconClass: "bg-indigo/10 text-indigo-pressed",
     },
     {
       label: "Auto-Detected",
       value: `${detectedCount}`,
-      icon: Sparkles,
+      icon: SparklesIcon,
       iconClass: "bg-indigo/10 text-indigo-pressed",
     },
   ];
@@ -75,7 +75,7 @@ export function DetectionInfoTip() {
         aria-label="Detected payments are suggestions identified from transaction history and require your confirmation. They may not be outstanding debts."
         className="flex h-5 w-5 items-center justify-center rounded-full text-muted transition-colors hover:text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
       >
-        <Info size={13} strokeWidth={2} />
+        <InfoIcon size={13} />
       </span>
       <span
         role="tooltip"

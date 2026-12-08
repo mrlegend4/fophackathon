@@ -3,7 +3,7 @@
 import type { DetectedPayment } from "../data/mock-commitments";
 import { formatRm } from "@/lib/format";
 import { BankTile, bankIdOf } from "@/components/bank-logo";
-import { BadgePercent } from "lucide-react";
+import { BadgePercentIcon } from "@/components/icons";
 
 // Confidence is shown as a label plus a small meter. It measures pattern
 // strength in the transaction history, not certainty of a debt.
@@ -64,7 +64,7 @@ export function DetectedPaymentItem({
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
         <span className="flex items-center gap-1.5">
-          <BadgePercent size={13} strokeWidth={1.8} className="text-muted" />
+          <BadgePercentIcon size={13} className="text-muted" />
           <Confidence value={payment.confidence} />
         </span>
         <span className="flex items-center gap-2">

@@ -13,7 +13,7 @@ import { SearchBar, FilterPills } from "./search-bar";
 import { DateRangeSelect } from "./date-range-select";
 import { TransactionGroups } from "./transaction-list";
 import { TransactionDetailModal } from "./transaction-detail-modal";
-import { ChevronDown } from "lucide-react";
+import { ChevronDownIcon } from "@/components/icons";
 
 const TYPE_OPTIONS: readonly TypeFilter[] = ["All", "Income", "Expenses"];
 
@@ -181,7 +181,7 @@ export function Transactions({
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-4 text-sm font-semibold text-indigo transition-colors hover:bg-indigo/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
             >
               Load More
-              <ChevronDown size={14} strokeWidth={2} />
+              <ChevronDownIcon size={14} />
             </button>
           </div>
         )}

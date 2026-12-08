@@ -1,22 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import type {
-  Commitment,
-  CommitmentCategory,
-} from "../data/mock-commitments";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  calendarDaysUntil,
   CATEGORIES,
-  INITIAL_COMMITMENTS,
   deriveCommitmentMetrics,
+  type Commitment,
+  type CommitmentCategory,
 } from "../data/mock-commitments";
 import {
-  fetchCommitments,
-  confirmDetection,
-  dismissDetection,
-  type BackendDetection,
-  type CommitmentsSource,
-} from "../lib/api";
+  useCommitments,
+  mapFrequency,
+  bankOf,
+  type DetectionView,
+} from "../lib/use-commitments";
 import { AppHeader, BottomNav } from "@/components/app-shell";
 import { CommitmentSummary } from "./commitment-summary";
 import {
@@ -26,7 +23,7 @@ import {
 } from "./commitment-list";
 import { RepaymentSchedule } from "./repayment-schedule";
 import { CommitmentDetailModal } from "./commitment-detail-modal";
-import { Sparkles } from "lucide-react";
+import { SparklesIcon } from "@/components/icons";
 
 type Tab = "pending" | "active" | "dismissed";
 
@@ -37,48 +34,68 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 // A detection as the UI renders it, unified across backend and mock.
-interface DetectionView {
-  key: string;
-  backendId: number | null;
-  merchant: string;
-  amount: number;
-  frequency: string;
-  category: string;
-  bank: string;
-  confidence: number;
-  explanation: string;
-  evidenceIds: number[];
-}
-
-function backendToView(d: BackendDetection): DetectionView {
-  return {
-    key: `be-${d.id}`,
-    backendId: d.id,
-    merchant: d.merchant,
-    amount: d.estimatedAmount,
-    frequency: d.estimatedFrequency,
-    category: d.category,
-    bank: d.bankName,
-    confidence: d.confidence,
-    explanation: d.explanation,
-    evidenceIds: d.supportingTransactionIds,
-  };
-}
-
 export function Commitments() {
-  const [source, setSource] = useState<CommitmentsSource>("mock");
-  const [loading, setLoading] = useState(true);
-  const [detections, setDetections] = useState<DetectionView[]>([]);
-  const [dismissed, setDismissed] = useState<DetectionView[]>([]);
-  const [commitments, setCommitments] = useState<Commitment[]>(
-    INITIAL_COMMITMENTS
-  );
+  // Shared commitment state: confirmed commitments, pending detections
+  // and dismissals live in one store so Today and Check see the same
+  // records. Backend failures surface here as an honest error with Retry
+  // — mock commitments are never substituted.
+  const {
+    commitments,
+    detections,
+    dismissed,
+    loadState,
+    error: loadError,
+    confirm,
+    dismiss,
+    reload,
+  } = useCommitments();
   const [tab, setTab] = useState<Tab>("pending");
   const [category, setCategory] = useState<"All" | CommitmentCategory>("All");
   const [selected, setSelected] = useState<Commitment | null>(null);
   const [scheduleExpanded, setScheduleExpanded] = useState(false);
   const [actionPending, setActionPending] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Success feedback for confirm/dismiss, announced politely to screen
+  // readers via the aria-live region rendered near the tab list. Notices
+  // auto-clear after 3 seconds; the timer is ref-held so a newer notice
+  // or unmount always cancels the previous one.
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Clear any pending notice timer (and the notice) when unmounting.
+  useEffect(() => {
+    return () => {
+      if (noticeTimer.current !== null) {
+        clearTimeout(noticeTimer.current);
+        noticeTimer.current = null;
+      }
+    };
+  }, []);
+
+  // Shows a notice and schedules its 3-second auto-clear. A new notice
+  // always replaces the previous one, cancelling the old timer so no
+  // stale timeout can clear a newer message.
+  const showNotice = (message: string) => {
+    if (noticeTimer.current !== null) {
+      clearTimeout(noticeTimer.current);
+    }
+    setActionNotice(message);
+    noticeTimer.current = setTimeout(() => {
+      noticeTimer.current = null;
+      setActionNotice(null);
+    }, 3000);
+  };
+
+  // Called when a new Confirm/Dismiss action starts: immediately drop the
+  // current notice (and its timer) so the action's own outcome replaces it.
+  const clearNotice = () => {
+    if (noticeTimer.current !== null) {
+      clearTimeout(noticeTimer.current);
+      noticeTimer.current = null;
+    }
+    setActionNotice(null);
+  };
+
   // `new Date()` must not run during prerender; month boundaries are
   // resolved after mount.
   const [today, setToday] = useState<Date | null>(null);
@@ -88,41 +105,36 @@ export function Commitments() {
     return () => clearTimeout(timer);
   }, []);
 
-  // Load from the real backend first; when unreachable, keep the existing
-  // mock commitments with an honest source note. All setState calls run in
-  // the promise continuation, never synchronously in the effect body.
-  useEffect(() => {
-    let cancelled = false;
-    fetchCommitments().then((result) => {
-      if (cancelled) return;
-      setSource(result.source);
-      if (result.source === "live") {
-        setDetections(result.detections.map(backendToView));
-        setCommitments(
-          result.commitments.map((c) => ({
-            id: `be-${c.id}`,
-            name: c.merchant,
-            category: categoryForMerchant(c.merchant),
-            amount: c.amount,
-            frequency: mapFrequency(c.frequency),
-            bank: bankOf(c.bankName),
-            dueInDays: dueInDaysFrom(c.nextDueDate),
-            origin: "detected" as const,
-          }))
-        );
-      }
-      setLoading(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // Display view: due-day counts derived from the backend's ISO
+  // nextDueDate at render time (calendar semantics), falling back to the
+  // stored count only for mock fixtures without a schedule. This is what
+  // every child (summary metrics, list, schedule, detail modal) receives,
+  // so nothing shows a stale load-time snapshot. Negative values clamp
+  // to 0 (already due) for urgency display; the backend's engine blocks
+  // genuinely overdue commitments from calculating at all.
+  const viewCommitments = useMemo(
+    () =>
+      today === null
+        ? commitments
+        : commitments.map((c) =>
+            c.nextDueDate !== null
+              ? {
+                  ...c,
+                  dueInDays: Math.max(
+                    0,
+                    calendarDaysUntil(c.nextDueDate, today)
+                  ),
+                }
+              : c
+          ),
+    [commitments, today]
+  );
 
   const metrics = useMemo(
     () =>
       today
         ? deriveCommitmentMetrics(
-            commitments,
+            viewCommitments,
             // The metric function only reads detected.length; the views are
             // adapted to its DetectedPayment shape.
             detections.map((d) => ({
@@ -137,41 +149,36 @@ export function Commitments() {
           )
         : {
             monthlyTotal: 0,
-            activeCount: commitments.length,
+            activeCount: viewCommitments.length,
             upcomingThisMonth: 0,
             detectedCount: detections.length,
           },
-    [commitments, detections, today]
+    [viewCommitments, detections, today]
   );
 
   const filtered = useMemo(
     () =>
       category === "All"
-        ? commitments
-        : commitments.filter((c) => c.category === category),
-    [commitments, category]
+        ? viewCommitments
+        : viewCommitments.filter((c) => c.category === category),
+    [viewCommitments, category]
   );
 
   const handleConfirm = async (detection: DetectionView) => {
     if (detection.backendId === null) return;
     setActionPending(detection.key);
     setActionError(null);
+    clearNotice();
     try {
-      const created = await confirmDetection(detection.backendId);
-      setDetections((prev) => prev.filter((d) => d.key !== detection.key));
-      setCommitments((prev) => [
-        ...prev,
-        {
-          id: `be-${created.id}`,
-          name: created.merchant,
-          category: categoryForMerchant(created.merchant),
-          amount: created.amount,
-          frequency: mapFrequency(created.frequency),
-          bank: bankOf(created.bankName),
-          dueInDays: dueInDaysFrom(created.nextDueDate),
-          origin: "detected",
-        },
-      ]);
+      // The shared store moves the record from pending to confirmed only
+      // after the API succeeds; every subscribed screen updates with it.
+      await confirm(detection);
+      // Success only: switch to the tab that now contains the confirmed
+      // record and announce it. On failure nothing here runs.
+      setTab("active");
+      showNotice(
+        `${detection.merchant} confirmed. It now appears in your active commitments.`
+      );
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Confirm failed. Try again."
@@ -185,10 +192,14 @@ export function Commitments() {
     if (detection.backendId === null) return;
     setActionPending(detection.key);
     setActionError(null);
+    clearNotice();
     try {
-      await dismissDetection(detection.backendId);
-      setDetections((prev) => prev.filter((d) => d.key !== detection.key));
-      setDismissed((prev) => [...prev, detection]);
+      // The shared store moves the record from pending to dismissed only
+      // after the API succeeds.
+      await dismiss(detection);
+      showNotice(
+        `${detection.merchant} dismissed. It will not be re-detected.`
+      );
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Dismiss failed. Try again."
@@ -243,14 +254,14 @@ export function Commitments() {
                   onClick={() => setTab(id)}
                   className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-md text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo ${
                     isActive
-                      ? "bg-indigo text-white"
-                      : "text-muted hover:bg-faint hover:text-navy"
+                      ? "border border-indigo bg-indigo/10 text-indigo-pressed"
+                      : "border border-transparent text-muted hover:bg-faint hover:text-navy"
                   }`}
                 >
                   {label}
                   <span
                     className={`text-xs tabular-nums ${
-                      isActive ? "text-white/80" : "text-muted"
+                      isActive ? "text-indigo-pressed/70" : "text-muted"
                     }`}
                   >
                     {count}
@@ -269,6 +280,42 @@ export function Commitments() {
             </p>
           )}
 
+          {/* Backend-unreachable state: an honest error and a Retry
+              action — never silently-substituted demo commitments. */}
+          {loadState === "error" && (
+            <div
+              role="alert"
+              className="flex flex-col gap-3 rounded-lg border border-[#CD3D64]/30 bg-[#CD3D64]/5 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div>
+                <p className="text-sm font-semibold text-[#CD3D64]">
+                  Could not load your commitments
+                </p>
+                <p className="mt-0.5 text-xs text-[#425466]">
+                  {loadError ?? "The CommitWise backend is unreachable."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void reload()}
+                className="inline-flex min-h-[34px] shrink-0 items-center rounded-md border border-line-strong bg-white px-3.5 text-xs font-semibold text-navy transition-colors hover:border-indigo hover:text-indigo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
+          {/* Polite success announcement for confirm/dismiss; visible to
+              sighted users as a quiet confirmation strip and to screen
+              readers via aria-live. Never shown when the API call failed. */}
+          <div aria-live="polite" role="status">
+            {actionNotice && (
+              <p className="rounded-lg border border-[#0E9F6E]/30 bg-[#0E9F6E]/5 px-4 py-3 text-sm text-[#0B7A57]">
+                {actionNotice}
+              </p>
+            )}
+          </div>
+
           {tab === "pending" && (
             <section
               role="tabpanel"
@@ -278,9 +325,8 @@ export function Commitments() {
             >
               <div className="border-b border-line px-4 py-4 sm:px-5">
                 <h2 className="flex items-center gap-1.5 text-sm font-semibold text-navy">
-                  <Sparkles
+                  <SparklesIcon
                     size={15}
-                    strokeWidth={1.8}
                     className="text-indigo"
                   />
                   Pending Confirmation
@@ -291,7 +337,7 @@ export function Commitments() {
                 </p>
               </div>
 
-              {loading ? (
+              {loadState === "loading" ? (
                 <p className="px-4 py-8 text-center text-sm text-muted">
                   Loading detections from the CommitWise backend...
                 </p>
@@ -313,9 +359,9 @@ export function Commitments() {
                     No pending detections
                   </p>
                   <p className="mt-1 text-xs leading-5 text-muted">
-                    {source === "live"
-                      ? "New recurring payments appear here for review after the next detection run."
-                      : "Start the CommitWise backend and run detection to see AI-detected commitments here."}
+                    {loadState === "error"
+                      ? "Your pending detections could not be loaded. Use Try again above."
+                      : "New recurring payments appear here for review after the next detection run."}
                   </p>
                 </div>
               )}
@@ -402,7 +448,7 @@ export function Commitments() {
           )}
 
           <RepaymentSchedule
-            commitments={commitments}
+            commitments={viewCommitments}
             expanded={scheduleExpanded}
             onToggleExpanded={() => setScheduleExpanded((v) => !v)}
           />
@@ -500,43 +546,3 @@ function formatBank(bank: string): string {
   return known[bank] ?? bank;
 }
 
-function mapFrequency(
-  freq: string
-): "Monthly" | "Weekly" | "Quarterly" | "Annual" {
-  const map: Record<string, "Monthly" | "Weekly" | "Quarterly" | "Annual"> = {
-    MONTHLY: "Monthly",
-    WEEKLY: "Weekly",
-    QUARTERLY: "Quarterly",
-    YEARLY: "Annual",
-  };
-  return map[freq] ?? "Monthly";
-}
-
-function bankOf(bankName: string): "Maybank" | "CIMB" | "GXBank" {
-  const lower = bankName.toLowerCase();
-  if (lower.includes("cimb")) return "CIMB";
-  if (lower.includes("gx")) return "GXBank";
-  return "Maybank";
-}
-
-function dueInDaysFrom(iso: string): number {
-  const due = new Date(iso);
-  const now = new Date();
-  return Math.max(
-    0,
-    Math.round((due.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
-  );
-}
-
-function categoryForMerchant(merchant: string): CommitmentCategory {
-  const known: Record<string, CommitmentCategory> = {
-    Netflix: "Subscriptions",
-    Spotify: "Subscriptions",
-    "Gym Membership": "Subscriptions",
-    "Mobile Plan": "Subscriptions",
-    "TNB Electricity": "Utilities",
-    SPayLater: "BNPL",
-    "Car Loan Repayment": "Loans",
-  };
-  return known[merchant] ?? "Others";
-}

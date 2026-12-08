@@ -8,7 +8,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
-import java.util.Map;
 
 /**
  * Thin wrapper around the official Google Gen AI Java SDK. Constructed with
@@ -26,10 +25,9 @@ public class GeminiClient {
     private volatile Client client;
 
     public GeminiClient() {
-        Map<String, String> dotenv = Dotenv.load(Path.of(".env"));
-        this.apiKey = Dotenv.resolve("GEMINI_API_KEY", dotenv.get("GEMINI_API_KEY"), "");
-        this.model = Dotenv.resolve("GEMINI_MODEL", dotenv.get("GEMINI_MODEL"),
-                "gemini-2.0-flash");
+        Path envFile = Path.of(".env");
+        this.apiKey = Dotenv.resolve(envFile, "GEMINI_API_KEY", "");
+        this.model = Dotenv.resolve(envFile, "GEMINI_MODEL", "gemini-2.0-flash");
         if (!this.apiKey.isEmpty()) {
             log.info("Gemini client configured with model {}", this.model);
         } else {

@@ -190,3 +190,81 @@ export function XIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function AlertCircleIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v5" />
+      <circle cx="12" cy="16.2" r="0.2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function SearchIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m16.5 16.5 4 4" />
+    </svg>
+  );
+}
+
+export function SlidersIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M5 4v5M5 13v7M12 4v9M12 19v1M19 4v2M19 10v10" />
+      <circle cx="5" cy="11" r="2" />
+      <circle cx="12" cy="16" r="2" />
+      <circle cx="19" cy="8" r="2" />
+    </svg>
+  );
+}
+
+export function BadgeCheckIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M12 2.5l2.4 1.8 3-.2.9 2.9 2.4 1.8-1.1 2.8 1.1 2.8-2.4 1.8-.9 2.9-3-.2L12 21.5l-2.4-1.8-3 .2-.9-2.9L3.3 15l1.1-2.8-1.1-2.8 2.4-1.8.9-2.9 3 .2Z" />
+      <path d="m9 12 2 2 4-4" />
+    </svg>
+  );
+}
+
+export function BadgePercentIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M12 2.5l2.4 1.8 3-.2.9 2.9 2.4 1.8-1.1 2.8 1.1 2.8-2.4 1.8-.9 2.9-3-.2L12 21.5l-2.4-1.8-3 .2-.9-2.9L3.3 15l1.1-2.8-1.1-2.8 2.4-1.8.9-2.9 3 .2Z" />
+      <path d="m9.5 9.5 5 5" />
+      <circle cx="10" cy="10" r="0.5" fill="currentColor" stroke="none" />
+      <circle cx="14.5" cy="14.5" r="0.5" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function SparklesIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M10 3.5 11.4 7.6 15.5 9 11.4 10.4 10 14.5 8.6 10.4 4.5 9 8.6 7.6Z" />
+      <path d="M17.5 13.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z" />
+      <path d="M5.5 16.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6Z" />
+    </svg>
+  );
+}
+
+export function CalendarDaysIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <rect x="4" y="5" width="16" height="16" rx="2" />
+      <path d="M8 3v4M16 3v4M4 10h16M8 14h1M12 14h1M16 14h1M8 17.5h1M12 17.5h1M16 17.5h1" />
+    </svg>
+  );
+}
+
+export function CheckCircleIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m8.5 12.2 2.3 2.3 4.7-4.7" />
+    </svg>
+  );
+}

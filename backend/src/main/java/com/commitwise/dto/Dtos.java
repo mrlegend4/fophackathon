@@ -5,8 +5,12 @@ import com.commitwise.detection.CommitmentDetection;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.List;
 
+/**
+ * API response shapes. The JSON contracts match the pre-refactor API so
+ * the frontend is unaffected: arrays serialise exactly like the Lists
+ * they replaced.
+ */
 public final class Dtos {
 
     private Dtos() {
@@ -22,7 +26,7 @@ public final class Dtos {
             LocalDate nextEstimatedPaymentDate,
             String bankName,
             Integer confidence,
-            List<Long> supportingTransactionIds,
+            long[] supportingTransactionIds,
             String explanation,
             String status) {
 
@@ -60,14 +64,14 @@ public final class Dtos {
                     c.getBankName(),
                     c.getAmount(),
                     c.getFrequency().name(),
-                    c.getNextDueDate());
+                    c.nextDueDate());
         }
     }
 
     public record DetectionRunDto(
             int candidatesAnalysed,
             int newDetections,
-            List<DetectionDto> created,
-            List<DetectionDto> pending) {
+            DetectionDto[] created,
+            DetectionDto[] pending) {
     }
 }

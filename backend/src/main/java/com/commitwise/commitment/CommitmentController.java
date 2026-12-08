@@ -1,12 +1,10 @@
 package com.commitwise.commitment;
 
-import com.commitwise.dto.Dtos;
 import com.commitwise.dto.Dtos.CommitmentDto;
 import com.commitwise.dto.Dtos.DetectionDto;
 import com.commitwise.detection.CommitmentDetection;
-import com.commitwise.detection.CommitmentDetectionRepository;
+import com.commitwise.detection.CommitmentDetectionFileStore;
 import com.commitwise.user.CurrentUser;
-import com.commitwise.user.UserNotAuthenticatedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,35 +15,34 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
-import java.util.Map;
-
 @RestController
 @RequestMapping("/api/commitments")
 public class CommitmentController {
 
     private final CommitmentService commitmentService;
-    private final CommitmentDetectionRepository detectionRepository;
+    private final CommitmentDetectionFileStore detectionStore;
     private final CurrentUser currentUser;
 
     public CommitmentController(
             CommitmentService commitmentService,
-            CommitmentDetectionRepository detectionRepository,
+            CommitmentDetectionFileStore detectionStore,
             CurrentUser currentUser) {
         this.commitmentService = commitmentService;
-        this.detectionRepository = detectionRepository;
+        this.detectionStore = detectionStore;
         this.currentUser = currentUser;
     }
 
     /** Confirmed active commitments. */
     @GetMapping
-    public ResponseEntity<List<CommitmentDto>> active(
+    public ResponseEntity<CommitmentDto[]> active(
             @RequestHeader(value = "X-User-Id", required = false) String userHeader) {
         Long userId = requireUser(userHeader);
-        return ResponseEntity.ok(
-                commitmentService.findActive(userId).stream()
-                        .map(CommitmentDto::from)
-                        .toList());
+        Commitment[] commitments = commitmentService.findActive(userId);
+        CommitmentDto[] result = new CommitmentDto[commitments.length];
+        for (int i = 0; i < commitments.length; i++) {
+            result[i] = CommitmentDto.from(commitments[i]);
+        }
+        return ResponseEntity.ok(result);
     }
 
     @GetMapping("/{id}")
@@ -66,33 +63,38 @@ public class CommitmentController {
     }
 
     @PostMapping("/{detectionId}/dismiss")
-    public ResponseEntity<Map<String, String>> dismiss(
+    public ResponseEntity<DismissedDto> dismiss(
             @PathVariable Long detectionId,
             @RequestHeader(value = "X-User-Id", required = false) String userHeader) {
         Long userId = requireUser(userHeader);
         commitmentService.dismiss(userId, detectionId);
-        return ResponseEntity.ok(Map.of("status", "DISMISSED"));
+        return ResponseEntity.ok(new DismissedDto("DISMISSED"));
     }
 
     /** Pending detections, surfaced under the commitments resource too so
      * the frontend needs only one base path. */
     @GetMapping("/pending")
-    public ResponseEntity<List<DetectionDto>> pending(
+    public ResponseEntity<DetectionDto[]> pending(
             @RequestHeader(value = "X-User-Id", required = false) String userHeader) {
         Long userId = requireUser(userHeader);
-        return ResponseEntity.ok(
-                detectionRepository
-                        .findByBankAccountUserIdAndStatusOrderByLastDetectedPaymentDateDesc(
-                                userId, CommitmentDetection.Status.PENDING_CONFIRMATION)
-                        .stream()
-                        .map(DetectionDto::from)
-                        .toList());
+        CommitmentDetection[] pending =
+                detectionStore.findByUserAndStatusOrderByDateDesc(
+                        userId, CommitmentDetection.Status.PENDING_CONFIRMATION);
+        DetectionDto[] result = new DetectionDto[pending.length];
+        for (int i = 0; i < pending.length; i++) {
+            result[i] = DetectionDto.from(pending[i]);
+        }
+        return ResponseEntity.ok(result);
+    }
+
+    /** Mirrors the previous Map.of("status", "DISMISSED") shape. */
+    public record DismissedDto(String status) {
     }
 
     private Long requireUser(String userHeader) {
         try {
             return currentUser.requireUserId();
-        } catch (UserNotAuthenticatedException e) {
+        } catch (com.commitwise.user.UserNotAuthenticatedException e) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, e.getMessage());
         }
     }

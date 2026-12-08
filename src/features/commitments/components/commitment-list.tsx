@@ -4,7 +4,7 @@ import type { Commitment, CommitmentCategory } from "../data/mock-commitments";
 import { urgencyOf } from "../data/mock-commitments";
 import { formatRm } from "@/lib/format";
 import { BankTile, bankIdOf } from "@/components/bank-logo";
-import { AlertCircle, ChevronRight } from "lucide-react";
+import { AlertCircleIcon, ChevronRightIcon } from "@/components/icons";
 
 const URGENCY_STYLES = {
   urgent: { text: "text-[#CD3D64]", icon: "text-[#CD3D64]" },
@@ -50,14 +50,13 @@ export function CommitmentList({
                   className={`mt-0.5 flex items-center justify-end gap-1 text-xs ${style.text}`}
                 >
                   {urgency !== "later" && (
-                    <AlertCircle size={12} strokeWidth={2} className={style.icon} />
+                    <AlertCircleIcon size={12} className={style.icon} />
                   )}
                   Due in {commitment.dueInDays} days
                 </span>
               </span>
-              <ChevronRight
+              <ChevronRightIcon
                 size={16}
-                strokeWidth={2}
                 className="shrink-0 text-muted"
               />
             </button>
@@ -79,7 +78,7 @@ export function CategoryFilter({
 }) {
   return (
     <div
-      role="tablist"
+      role="group"
       aria-label="Filter commitments by category"
       className="flex gap-1.5 overflow-x-auto px-4 pb-1 pt-3.5 sm:px-5"
     >
@@ -89,12 +88,11 @@ export function CategoryFilter({
           <button
             key={category}
             type="button"
-            role="tab"
-            aria-selected={isActive}
+            aria-pressed={isActive}
             onClick={() => onChange(category)}
             className={`min-h-[32px] whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo ${
               isActive
-                ? "border-transparent bg-indigo text-white"
+                ? "border-indigo bg-indigo/10 text-indigo-pressed"
                 : "border-line-strong bg-white text-muted hover:bg-faint hover:text-navy"
             }`}
           >

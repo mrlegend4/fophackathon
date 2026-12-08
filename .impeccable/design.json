@@ -1,0 +1,236 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-08T13:28:55+08:00",
+  "title": "Design System: CommitWise",
+  "extensions": {
+    "colorMeta": {
+      "indigo": {
+        "role": "primary",
+        "displayName": "Quiet Indigo",
+        "canonical": "#635BFF",
+        "tonalRamp": ["#1F1B63", "#2E28A3", "#4F46C4", "#5851DB", "#635BFF", "#8E8AF5", "#C7C4FF", "#E9E8FF", "#F4F4FF"]
+      },
+      "navy": {
+        "role": "neutral",
+        "displayName": "Deep Navy",
+        "canonical": "#0A2540",
+        "tonalRamp": ["#061526", "#0A2540", "#1B3A5C", "#2E4E72", "#4F5B76", "#71809A", "#A9B3C6", "#D5DAE2", "#EEF1F5"]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted Slate",
+        "canonical": "#4F5B76"
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Canvas",
+        "canonical": "#F7F8FA"
+      },
+      "faint": {
+        "role": "neutral",
+        "displayName": "Faint",
+        "canonical": "#F6F9FC"
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#E3E8EE"
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Strong Hairline",
+        "canonical": "#D5DAE2"
+      },
+      "success": {
+        "role": "secondary",
+        "displayName": "Trust Green",
+        "canonical": "#0E9F6E",
+        "tonalRamp": ["#052E1F", "#0B7A57", "#0E6E3C", "#0E9F6E", "#2EB98A", "#6DD1AE", "#A8E5CC", "#D3F2E3", "#EDFAF3"]
+      },
+      "warning": {
+        "role": "secondary",
+        "displayName": "Caution Amber",
+        "canonical": "#D97706",
+        "tonalRamp": ["#3A2402", "#92400E", "#B45309", "#D97706", "#F59E0B", "#FBBF24", "#FCD34D", "#FDE68A", "#FEF3C7"]
+      },
+      "danger": {
+        "role": "secondary",
+        "displayName": "Ledger Red",
+        "canonical": "#CD3D64",
+        "tonalRamp": ["#3D0F1F", "#8E2B47", "#CD3D64", "#E25950", "#EC7A85", "#F4A2AA", "#F9C9CE", "#FCE5E7", "#FDF5F6"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The single hero money figure per screen (Safe to Spend). 36px base, 48px on sm+, tabular."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page titles, identical across all seven screens (text-xl sm:text-2xl)."
+      },
+      "title-large": {
+        "displayName": "Title Large",
+        "purpose": "Single-figure emphasis in the Money overview (text-3xl)."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card titles, list names, modal headings, balance figures (16-18px, 600)."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Descriptions, dd values, transaction rows (14px, 400, 1.5)."
+      },
+      "body-large": {
+        "displayName": "Body Large",
+        "purpose": "Intro copy and empty-state paragraphs (16px)."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase section headings like SAFE TO SPEND TODAY (12px/600, 0.08em)."
+      },
+      "label-nav": {
+        "displayName": "Nav Label",
+        "purpose": "Bottom-nav captions (11px/500)."
+      }
+    },
+    "shadows": [
+      {
+        "name": "overlay-lift",
+        "value": "0 10px 15px -3px rgba(10, 37, 64, 0.1), 0 4px 6px -4px rgba(10, 37, 64, 0.1)",
+        "purpose": "Modals and floating sheets only — the one shadow in the system, navy-tinted and soft."
+      }
+    ],
+    "motion": [
+      {
+        "name": "color-only",
+        "value": "transition-colors 150ms ease",
+        "purpose": "All hover/active state changes are background/border color shifts only; no transforms."
+      },
+      {
+        "name": "sync-spin",
+        "value": "animate-spin 1s linear infinite",
+        "purpose": "The refresh icon inside the Sync button while syncing — the only looping animation."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px", "purpose": "Card padding 20->24px, sheet becomes centered modal" },
+      { "name": "md", "value": "768px", "purpose": "Bottom nav hidden, desktop header nav appears" },
+      { "name": "lg", "value": "1024px", "purpose": "Today dashboard switches to the 3-col asymmetric grid" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single indigo action on a view: Connect, Confirm, Sync.",
+      "html": "<button class=\"ds-btn-primary\">Connect a bank account</button>",
+      "css": ".ds-btn-primary { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 8px; border: 1px solid transparent; border-radius: 8px; padding: 0 16px; background: #635BFF; color: #FFFFFF; font-size: 14px; font-weight: 600; transition: background-color 150ms ease; } .ds-btn-primary:hover { background: #5851DB; } .ds-btn-primary:active { background: #4F46C4; } .ds-btn-primary:focus-visible { outline: 2px solid #635BFF; outline-offset: 2px; } .ds-btn-primary:disabled { background: rgba(99, 91, 255, 0.5); pointer-events: none; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Default button: outlined white for secondary actions.",
+      "html": "<button class=\"ds-btn-secondary\">Dismiss</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 8px; border: 1px solid #D5DAE2; border-radius: 8px; padding: 0 16px; background: #FFFFFF; color: #0A2540; font-size: 14px; font-weight: 600; transition: background-color 150ms ease, border-color 150ms ease; } .ds-btn-secondary:hover { background: #F6F9FC; } .ds-btn-secondary:active { background: #E3E8EE; } .ds-btn-secondary:focus-visible { outline: 2px solid #635BFF; outline-offset: 2px; } .ds-btn-secondary:disabled { color: rgba(79, 91, 118, 0.5); }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Outlined red-text button for destructive confirmations; never a solid red fill.",
+      "html": "<button class=\"ds-btn-danger\">Remove account</button>",
+      "css": ".ds-btn-danger { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 8px; border: 1px solid #D5DAE2; border-radius: 8px; padding: 0 16px; background: #FFFFFF; color: #CD3D64; font-size: 14px; font-weight: 600; transition: background-color 150ms ease, border-color 150ms ease; } .ds-btn-danger:hover { background: rgba(205, 61, 100, 0.05); border-color: rgba(205, 61, 100, 0.3); } .ds-btn-danger:active { background: rgba(205, 61, 100, 0.1); } .ds-btn-danger:focus-visible { outline: 2px solid #635BFF; outline-offset: 2px; }"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip-filter",
+      "description": "Pill filter for commitment categories; tabular numbers when carrying amounts.",
+      "html": "<button class=\"ds-chip\">Subscriptions</button>",
+      "css": ".ds-chip { display: inline-flex; min-height: 32px; align-items: center; whitespace: nowrap; border: 1px solid #D5DAE2; border-radius: 9999px; padding: 0 14px; background: #FFFFFF; color: #4F5B76; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; } .ds-chip:hover { border-color: #635BFF; color: #635BFF; background: #F6F9FC; } .ds-chip:focus-visible { outline: 2px solid #635BFF; outline-offset: 2px; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "description": "Verdict or state badge: 10% tint background with deep same-family text. Never a solid fill.",
+      "html": "<span class=\"ds-badge\">Can buy</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; border-radius: 9999px; padding: 4px 12px; background: rgba(14, 159, 110, 0.1); color: #0B7A57; font-size: 12px; font-weight: 600; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "The base container: white, 1px hairline border, 16px radius, no shadow at rest.",
+      "html": "<section class=\"ds-card\"><h2 class=\"ds-card-label\">SAFE TO SPEND TODAY</h2><p class=\"ds-card-value\">RM 1,230.00</p></section>",
+      "css": ".ds-card { background: #FFFFFF; border: 1px solid #E3E8EE; border-radius: 16px; padding: 20px; } .ds-card-label { color: #4F5B76; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; } .ds-card-value { margin-top: 12px; color: #0A2540; font-size: 24px; font-weight: 700; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; line-height: 1; }"
+    },
+    {
+      "name": "Amount Input",
+      "kind": "input",
+      "description": "Money entry: 12px radius, strong hairline border, indigo focus ring, tabular digits.",
+      "html": "<input class=\"ds-input\" placeholder=\"0.00\" inputmode=\"decimal\" />",
+      "css": ".ds-input { min-height: 40px; width: 100%; border: 1px solid #D5DAE2; border-radius: 12px; padding: 0 14px; background: #FFFFFF; color: #0A2540; font-size: 14px; font-variant-numeric: tabular-nums; transition: border-color 150ms ease; } .ds-input::placeholder { color: #4F5B76; } .ds-input:focus { border-color: #635BFF; outline: 2px solid #635BFF; outline-offset: 1px; }"
+    },
+    {
+      "name": "Bottom Nav (mobile)",
+      "kind": "nav",
+      "description": "Fixed 5-tab mobile navigation: white, top hairline, 56px rows, indigo active state.",
+      "html": "<nav class=\"ds-bottomnav\"><a class=\"ds-bottomnav-item ds-active\" href=\"#\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/></svg><span>Today</span></a><a class=\"ds-bottomnav-item\" href=\"#\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 12V7H5a2 2 0 0 1 0-4h14v4\"/><path d=\"M3 5v14a2 2 0 0 0 2 2h16v-5\"/><path d=\"M18 12a2 2 0 0 0 0 4h4v-4Z\"/></svg><span>Check</span></a></nav>",
+      "css": ".ds-bottomnav { position: fixed; inset-inline: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr); background: #FFFFFF; border-top: 1px solid #E3E8EE; } .ds-bottomnav-item { display: flex; min-height: 56px; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #4F5B76; font-size: 11px; font-weight: 500; text-decoration: none; transition: color 150ms ease; } .ds-bottomnav-item:hover { color: #0A2540; } .ds-bottomnav-item.ds-active { color: #635BFF; }"
+    },
+    {
+      "name": "Desktop Header",
+      "kind": "nav",
+      "description": "Sticky top bar: white/95 with blur, hairline bottom, hex logo mark, inline nav with indigo-tint active state.",
+      "html": "<header class=\"ds-header\"><span class=\"ds-logo\">C</span><nav class=\"ds-headernav\"><a class=\"ds-headernav-item ds-active\" href=\"#\">Today</a><a class=\"ds-headernav-item\" href=\"#\">Check</a></nav></header>",
+      "css": ".ds-header { position: sticky; top: 0; display: flex; height: 56px; align-items: center; justify-content: space-between; padding: 0 16px; background: rgba(255, 255, 255, 0.95); border-bottom: 1px solid #E3E8EE; } .ds-logo { display: flex; width: 32px; height: 32px; align-items: center; justify-content: center; background: #635BFF; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); color: #FFFFFF; font-size: 14px; font-weight: 700; } .ds-headernav { display: flex; gap: 4px; } .ds-headernav-item { display: flex; min-height: 36px; align-items: center; border-radius: 8px; padding: 0 12px; color: #4F5B76; font-size: 14px; font-weight: 500; text-decoration: none; transition: background-color 150ms ease, color 150ms ease; } .ds-headernav-item:hover { background: #F6F9FC; color: #0A2540; } .ds-headernav-item.ds-active { background: rgba(99, 91, 255, 0.1); color: #4F46C4; } .ds-headernav-item:focus-visible { outline: 2px solid #635BFF; outline-offset: 2px; }"
+    },
+    {
+      "name": "Money Figure",
+      "kind": "custom",
+      "description": "Signature discipline: every amount renders tabular, tight-tracked, navy, weight scaled to role.",
+      "html": "<p class=\"ds-money\">RM 450.00</p>",
+      "css": ".ds-money { color: #0A2540; font-size: 14px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Ledger You Can Trust",
+    "overview": "CommitWise is precise, grounded, and quietly confident. Every number on screen is auditable — tabular figures, exact RM values, and a paper-and-ink materiality borrowed from a well-run bank statement rather than a game. The system runs on a single indigo accent against deep navy text on an off-white canvas; there is no second voice competing for attention. Density is comfortable but never sparse: information earns its space, and whitespace separates decisions instead of decorating them.\n\nThe surface philosophy is tonal and flat. Depth comes from hairline borders, background steps from canvas to surface to faint, and — for floating overlays only — a single soft shadow. Cards sit on the canvas, held by 1px lines; nothing floats at rest. Motion is color-only state transitions, unhurried and precise: hover shifts a background or border, focus draws the 2px indigo outline, disabled desaturates. No transforms, no theatrics.\n\nThe visual anti-reference is explicit and binding: CommitWise must never look like a gamified money app (mascots, badges, confetti, coins), a neon crypto dashboard, a dense trading terminal, a generic glassmorphic AI SaaS panel, or a cheap e-wallet promo. Excessive pale-blue surfaces, unnecessary shadows, decorative icons, and whitespace that hurts information density are all out.",
+    "keyCharacteristics": [
+      "Single indigo accent (#635BFF) on navy text; color is a decision signal, not decoration",
+      "Tonal-and-flat depth: hairline borders and background steps, one shadow for overlays only",
+      "Tabular numbers everywhere money appears — amounts are always auditable",
+      "36px minimum touch targets, 8px button radius, 16px card radius — precision over softness",
+      "System font stack; weight and size carry hierarchy, never novel typefaces"
+    ],
+    "rules": [
+      { "name": "The One Accent Rule", "body": "Indigo is the only hue allowed to mean 'interactive and important' on a resting screen. Status colors appear only where a verdict or state genuinely exists, as tint-plus-deep-text.", "section": "colors" },
+      { "name": "The Tint-Not-Fill Rule", "body": "Semantic colors never appear as solid saturated fills. A verdict is a 10% tint background with the deep text tone from the same family.", "section": "colors" },
+      { "name": "The Bank Brand Exception", "body": "Bank logos keep their real brand colors inside their logo marks only — never as UI accents. Bank colors are identity data, not palette.", "section": "colors" },
+      { "name": "The Tabular Ledger Rule", "body": "Every monetary figure renders tabular-nums with tight tracking. Aligned digits are the product's core trust signal; proportional figures in money contexts are a defect.", "section": "typography" },
+      { "name": "The Single Face Rule", "body": "No additional typefaces, no webfont imports. The system stack is the voice; expressing hierarchy through a new font is a redesign, not a refinement.", "section": "typography" },
+      { "name": "The Floating-Only Shadow Rule", "body": "If an element is not a floating overlay, it gets no shadow. Hover states change background or border color; they never add elevation to cards or rows.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use indigo for exactly one primary action per view; let everything else be ink-on-paper.",
+      "Do render every monetary figure with tabular-nums and tight tracking — the aligned column is the trust signal.",
+      "Do convey verdicts and states as 10% tint backgrounds with deep-tone text from the same family.",
+      "Do keep all interactive targets at 36px minimum (44px where lists are dense) with the 2px indigo focus-visible outline.",
+      "Do use hairline borders and canvas/surface/faint steps for depth; reserve the single soft shadow for floating overlays.",
+      "Do label data provenance honestly — live vs mock is a UI state, not a footnote.",
+      "Do keep page titles at text-xl sm:text-2xl bold tracking-tight navy, identical across screens."
+    ],
+    "donts": [
+      "Don't add shadows, gradients, glow, glassmorphism, or blur to resting elements — the anti-reference list is binding.",
+      "Don't use decorative iconography, mascots, badges, confetti, coins, or reward visuals anywhere.",
+      "Don't introduce a second accent hue, gradient text, or saturated status fills.",
+      "Don't ship proportional (non-tabular) figures in any money context.",
+      "Don't replace the system font stack with a display or webfont.",
+      "Don't add pale-blue surfaces beyond faint, or whitespace that reduces information density on decision screens.",
+      "Don't use a modal for tasks that need neither interruption nor protected focus."
+    ]
+  }
+}

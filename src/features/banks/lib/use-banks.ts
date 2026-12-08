@@ -1,132 +1,305 @@
 "use client";
 
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import type { Bank } from "@/features/banks/types";
+// Backend-backed bank account store. The Java Bank Account API
+// (GET/POST /api/bank-accounts, POST …/{id}/disconnect|reconnect,
+// DELETE …/{id}) is the ONLY source of truth: backend numeric account ids
+// are canonical, no localStorage, no mock fallback, no fabricated
+// balances. Follows the use-commitments.ts pattern: module-level state
+// read through useSyncExternalStore with an SSR-safe server snapshot, a
+// load latch that releases on failure, and an explicit reload().
+//
+// Mutations never optimistically change state: each action calls the API
+// first and only then refreshes the account list from the backend, so a
+// failed request leaves the card exactly as it was. Pending mutations are
+// tracked to prevent duplicate submissions.
+//
+// A legacy-shape `banks` view (Bank[] from types.ts) is derived for the
+// existing Today / Check / Onboarding consumers, which read
+// definition/account/connection — those pages keep working unchanged while
+// now seeing backend truth.
+
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import type { Bank, BankDefinition } from "@/features/banks/types";
+import { bankFromCatalogue } from "@/features/banks/data/bank-catalogue";
 import {
-  buildInitialBanks,
-  createAccountForBank,
-  createConnection,
-} from "@/features/banks/data/mock-banks";
+  getBankAccounts,
+  connectBankAccount,
+  disconnectBankAccount,
+  reconnectBankAccount,
+  removeBankAccount,
+  BankApiError,
+  type BankAccount,
+  type ConnectBankAccountRequest,
+} from "./api";
 
-// Shared mock bank-connection state so Today and Accounts agree on what is
-// connected. Connected bank ids persist in localStorage; balances and
-// account shapes stay in the existing mock-data architecture. Replace with
-// the Spring Boot REST API later.
+// --- Store state ---
 
-const STORAGE_KEY = "commitwise:connected-bank-ids";
+export type AccountsLoadState = "loading" | "loaded" | "error";
 
-// Stable references: getSnapshot must return a cached value while the
-// underlying raw string is unchanged, so the parsed result is cached by it.
-const EMPTY_IDS: string[] = [];
-let cachedRaw: string | null = null;
-let cachedIds: string[] = EMPTY_IDS;
-
-function readStoredIds(): string[] {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw === cachedRaw) return cachedIds;
-    let ids: string[] = EMPTY_IDS;
-    if (raw !== null) {
-      const parsed: unknown = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        const filtered = parsed.filter((v): v is string => typeof v === "string");
-        if (filtered.length > 0) ids = filtered;
-      }
-    }
-    cachedRaw = raw;
-    cachedIds = ids;
-    return cachedIds;
-  } catch {
-    return EMPTY_IDS;
-  }
+interface AccountsState {
+  /** Backend accounts, newest first. */
+  accounts: BankAccount[];
+  loadState: AccountsLoadState;
+  error: string | null;
+  /** Backend account ids with an in-flight mutation. */
+  mutatingIds: number[];
 }
 
-function writeStoredIds(ids: string[]) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
-  } catch {
-    // Storage unavailable (private mode); state stays in-memory only.
-  }
-  // storage events do not fire in the tab that made the change.
-  window.dispatchEvent(new Event("storage"));
+const STORE_EVENT = "commitwise:bank-accounts-changed";
+
+// A separate change announcement for consumers outside the banks feature:
+// emitted ONLY after a successful backend mutation (connect/disconnect/
+// reconnect/remove), BEFORE the follow-up list refresh, so the
+// notification fires even when that refresh later fails. Distinct from
+// STORE_EVENT (which fires on every state patch, including plain loads).
+// Mirrors the commitments store's commitwise:commitments-updated event.
+const CHANGE_EVENT = "commitwise:bank-accounts-updated";
+
+let state: AccountsState = {
+  accounts: [],
+  loadState: "loading",
+  error: null,
+  mutatingIds: [],
+};
+
+const listeners = new Set<() => void>();
+
+function emit() {
+  window.dispatchEvent(new Event(STORE_EVENT));
+}
+
+function setState(patch: Partial<AccountsState>) {
+  state = { ...state, ...patch };
+  emit();
 }
 
 function subscribe(callback: () => void) {
-  window.addEventListener("storage", callback);
-  return () => window.removeEventListener("storage", callback);
+  window.addEventListener(STORE_EVENT, callback);
+  listeners.add(callback);
+  return () => {
+    window.removeEventListener(STORE_EVENT, callback);
+    listeners.delete(callback);
+  };
 }
 
-// Rebuilds a Bank with its account and connection when its id is connected.
-function applyConnections(banks: Bank[], connectedIds: string[]): Bank[] {
-  return banks.map((bank) => {
-    const isConnected = connectedIds.includes(bank.definition.id);
-    if (isConnected && !bank.connection) {
-      const account = createAccountForBank(bank.definition.id);
-      return { ...bank, account, connection: createConnection(account.id) };
-    }
-    if (!isConnected && bank.connection) {
-      return { ...bank, account: null, connection: null };
-    }
-    return bank;
+function getSnapshot(): AccountsState {
+  return state;
+}
+
+const SERVER_SNAPSHOT: AccountsState = {
+  accounts: [],
+  loadState: "loading",
+  error: null,
+  mutatingIds: [],
+};
+
+// --- Loading ---
+
+let loadStarted = false;
+let loadPromise: Promise<void> | null = null;
+
+function loadFromBackend(): Promise<void> {
+  if (loadStarted) return loadPromise ?? Promise.resolve();
+  loadStarted = true;
+  loadPromise = getBankAccounts()
+    .then((accounts) => {
+      setState({ accounts, loadState: "loaded", error: null });
+    })
+    .catch((err) => {
+      // Honest error state — never mock accounts. Latch releases so a
+      // later mount or explicit retry can fetch again.
+      loadStarted = false;
+      loadPromise = null;
+      setState({
+        loadState: "error",
+        error: err instanceof BankApiError ? err.message : "Could not load your bank accounts",
+      });
+    });
+  return loadPromise;
+}
+
+/** Reloads unconditionally (user-facing retry). */
+function reload(): Promise<void> {
+  loadStarted = false;
+  loadPromise = null;
+  setState({ loadState: "loading", error: null });
+  return loadFromBackend();
+}
+
+/** Synchronous read of the store's load state. Lets mutation callers
+ *  check whether the post-mutation refresh GET succeeded without waiting
+ *  for a re-render (the module state updates synchronously inside
+ *  loadFromBackend). Read-only; not a second loading mechanism. */
+export function readAccountsLoadState(): AccountsLoadState {
+  return state.loadState;
+}
+
+// --- Mutations (backend first, refresh after success) ---
+
+function withMutation<T>(id: number, action: () => Promise<T>): Promise<MutationOutcome<T>> {
+  // Prevent double-submission while a mutation is in flight.
+  if (state.mutatingIds.includes(id)) {
+    return Promise.reject(new Error("An action is already in progress for this account"));
+  }
+  setState({ mutatingIds: [...state.mutatingIds, id] });
+  return action()
+    .then((result) => {
+      // The backend mutation succeeded: announce the data change NOW,
+      // before the refresh, so consumers refetch their derived data
+      // (e.g. Safe to Spend) even if the refresh GET then fails.
+      window.dispatchEvent(new Event(CHANGE_EVENT));
+      return refreshAfterMutation().then(() => ({
+        result,
+        // loadFromBackend records success or the error state
+        // synchronously; the refresh outcome tells the caller whether
+        // the visible list is current without hiding the mutation's own
+        // result.
+        listRefreshed: readAccountsLoadState() === "loaded",
+      }));
+    })
+    .finally(() => {
+      setState({ mutatingIds: state.mutatingIds.filter((x) => x !== id) });
+    });
+}
+
+/** Refreshes the list from the backend after a successful mutation —
+ *  never trusts a locally-patched copy. */
+function refreshAfterMutation(): Promise<void> {
+  loadStarted = false;
+  loadPromise = null;
+  return loadFromBackend();
+}
+
+function connectAccount(request: ConnectBankAccountRequest): Promise<MutationOutcome<BankAccount>> {
+  return connectBankAccount(request).then((created) => {
+    // Backend mutation succeeded: announce before the refresh (which may
+    // fail) so consumers still refetch their derived data.
+    window.dispatchEvent(new Event(CHANGE_EVENT));
+    return refreshAfterMutation().then(() => ({
+      result: created,
+      listRefreshed: readAccountsLoadState() === "loaded",
+    }));
   });
 }
 
-export function useBanks() {
-  // useSyncExternalStore gives an SSR-safe read: the server snapshot is an
-  // empty list, so prerendered HTML matches the first client render.
-  const storedIds = useSyncExternalStore(
-    subscribe,
-    readStoredIds,
-    () => EMPTY_IDS
+function disconnectAccount(id: number): Promise<MutationOutcome<BankAccount>> {
+  return withMutation(id, () => disconnectBankAccount(id));
+}
+
+function reconnectAccount(id: number): Promise<MutationOutcome<BankAccount>> {
+  return withMutation(id, () => reconnectBankAccount(id));
+}
+
+function removeAccount(id: number): Promise<MutationOutcome<void>> {
+  return withMutation(id, () => removeBankAccount(id));
+}
+
+// --- Legacy-shape compat view (Today / Check / Onboarding) ---
+
+function toCompatBank(account: BankAccount): Bank {
+  const definition = bankFromCatalogue(account.bankName) as BankDefinition;
+  const hasBalance = account.availableBalance !== null;
+  return {
+    definition,
+    // Null-balance accounts carry no balance to display or sum: the
+    // compat view shows them without account data rather than RM0.
+    account: hasBalance
+      ? {
+          id: String(account.id),
+          bankId: definition.id,
+          accountName: account.accountHolderName,
+          accountType: account.accountType,
+          maskedNumber: account.maskedAccountNumber,
+          balance: account.availableBalance as number,
+        }
+      : null,
+    connection: account.connected
+      ? {
+          accountId: String(account.id),
+          status: "connected" as const,
+          connectedAt: "",
+          lastSyncedAt: null,
+        }
+      : null,
+  };
+}
+
+/** Subscribes to successful account mutations (CHANGE_EVENT) — for
+ *  consumers outside the banks feature (e.g. the Safe to Spend hook)
+ *  that need to refetch derived data when the persisted account set
+ *  changed. Returns an unsubscribe function. */
+export function onAccountsChanged(listener: () => void): () => void {
+  window.addEventListener(CHANGE_EVENT, listener);
+  return () => window.removeEventListener(CHANGE_EVENT, listener);
+}
+
+// --- The hook ---
+
+export interface MutationOutcome<T> {
+  /** The backend mutation response (authoritative, even when the
+   *  follow-up list refresh failed). */
+  result: T;
+  /** False when the post-mutation GET failed: the visible list may be
+   *  stale until the user retries (the store's error state and Retry
+   *  action are already exposed for exactly this). */
+  listRefreshed: boolean;
+}
+
+export interface UseBanksResult {
+  /** Raw backend accounts, newest first (Accounts page). */
+  accounts: BankAccount[];
+  /** Legacy-shape view for existing consumers (Today/Check). */
+  banks: Bank[];
+  loadState: AccountsLoadState;
+  error: string | null;
+  /** True while the initial GET is pending. */
+  loading: boolean;
+  reload: () => Promise<void>;
+  connect: (request: ConnectBankAccountRequest) => Promise<MutationOutcome<BankAccount>>;
+  disconnect: (id: number) => Promise<MutationOutcome<BankAccount>>;
+  reconnect: (id: number) => Promise<MutationOutcome<BankAccount>>;
+  remove: (id: number) => Promise<MutationOutcome<void>>;
+  /** True while a mutation is in flight for the account. */
+  isMutating: (id: number) => boolean;
+}
+
+export function useBanks(): UseBanksResult {
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot, () => SERVER_SNAPSHOT);
+
+  // Mount triggers the initial load (idempotent via the latch).
+  useEffect(() => {
+    void loadFromBackend();
+  }, []);
+
+  const banks = useMemo(() => snapshot.accounts.map(toCompatBank), [snapshot.accounts]);
+
+  const handleReload = useCallback(() => reload(), []);
+  const handleConnect = useCallback(
+    (request: ConnectBankAccountRequest) => connectAccount(request),
+    []
+  );
+  const handleDisconnect = useCallback((id: number) => disconnectAccount(id), []);
+  const handleReconnect = useCallback((id: number) => reconnectAccount(id), []);
+  const handleRemove = useCallback((id: number) => removeAccount(id), []);
+  const isMutating = useCallback(
+    (id: number) => snapshot.mutatingIds.includes(id),
+    [snapshot.mutatingIds]
   );
 
-  // Sync stamps and syncing status are ephemeral UI state, not persisted.
-  const [syncState, setSyncState] = useState<{
-    syncing: string[];
-    lastSynced: Record<string, string>;
-  }>({ syncing: [], lastSynced: {} });
-
-  const banks = useMemo(() => {
-    const withConnections = applyConnections(buildInitialBanks(), storedIds);
-    return withConnections.map((bank) => {
-      const id = bank.definition.id;
-      if (!bank.connection) return bank;
-      return {
-        ...bank,
-        connection: {
-          ...bank.connection,
-          status: (syncState.syncing.includes(id) ? "syncing" : "connected") as
-            | "syncing"
-            | "connected",
-          lastSyncedAt: syncState.lastSynced[id] ?? bank.connection.lastSyncedAt,
-        },
-      };
-    });
-  }, [storedIds, syncState]);
-
-  const handleConnected = useCallback((bankId: string) => {
-    writeStoredIds([...readStoredIds(), bankId]);
-  }, []);
-
-  const handleDisconnect = useCallback((bankId: string) => {
-    writeStoredIds(readStoredIds().filter((id) => id !== bankId));
-  }, []);
-
-  const handleSync = useCallback((bankId: string) => {
-    setSyncState((prev) => ({
-      ...prev,
-      syncing: [...prev.syncing, bankId],
-    }));
-    setTimeout(() => {
-      setSyncState((prev) => ({
-        syncing: prev.syncing.filter((id) => id !== bankId),
-        lastSynced: {
-          ...prev.lastSynced,
-          [bankId]: new Date().toISOString(),
-        },
-      }));
-    }, 1500);
-  }, []);
-
-  return { banks, handleConnected, handleDisconnect, handleSync };
+  return useMemo(
+    () => ({
+      accounts: snapshot.accounts,
+      banks,
+      loadState: snapshot.loadState,
+      error: snapshot.error,
+      loading: snapshot.loadState === "loading",
+      reload: handleReload,
+      connect: handleConnect,
+      disconnect: handleDisconnect,
+      reconnect: handleReconnect,
+      remove: handleRemove,
+      isMutating,
+    }),
+    [snapshot, banks, handleReload, handleConnect, handleDisconnect, handleReconnect, handleRemove, isMutating]
+  );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, SlidersHorizontal } from "lucide-react";
+import { SearchIcon, SlidersIcon } from "@/components/icons";
 
 export function SearchBar({
   value,
@@ -14,9 +14,8 @@ export function SearchBar({
   return (
     <div className="flex items-center gap-2.5">
       <div className="relative flex-1">
-        <Search
+        <SearchIcon
           size={16}
-          strokeWidth={1.8}
           className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
           aria-hidden="true"
         />
@@ -36,7 +35,7 @@ export function SearchBar({
           aria-label="Transaction filters"
           className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-lg bg-indigo text-white transition-colors hover:bg-indigo-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
         >
-          <SlidersHorizontal size={16} strokeWidth={1.8} />
+          <SlidersIcon size={16} />
         </button>
       )}
     </div>
@@ -70,7 +69,7 @@ export function FilterPills<T extends string>({
             onClick={() => onChange(option)}
             className={`inline-flex min-h-[32px] whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo ${
               isActive
-                ? "border-transparent bg-indigo text-white"
+                ? "border-indigo bg-indigo/10 text-indigo-pressed"
                 : "border-line-strong bg-white text-[#425466] hover:bg-faint hover:text-navy"
             }`}
           >

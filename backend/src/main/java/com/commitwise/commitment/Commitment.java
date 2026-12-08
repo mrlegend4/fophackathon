@@ -1,71 +1,62 @@
 package com.commitwise.commitment;
 
 import com.commitwise.detection.CommitmentDetection;
-import com.commitwise.detection.CommitmentDetection.Frequency;
 import com.commitwise.user.AppUser;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToOne;
-import jakarta.persistence.Table;
+import com.commitwise.exception.InvalidCommitmentException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
  * A user-confirmed recurring commitment, created only from a confirmed
- * detection. Consumed by the future Safe-to-Spend calculation.
+ * detection. Consumed by the future Safe-to-Spend calculation. Held in a
+ * plain array by CommitmentFileStore.
  */
-@Entity
-@Table(name = "commitments")
-public class Commitment {
+public class Commitment extends RecurringObligation {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "user_id")
-    private AppUser user;
-
-    @OneToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "detection_id", unique = true)
-    private CommitmentDetection detection;
-
-    private String merchant;
-
-    private String bankName;
-
-    @Column(precision = 12, scale = 2)
-    private BigDecimal amount;
-
-    @Enumerated(EnumType.STRING)
-    private Frequency frequency;
-
-    private LocalDate nextDueDate;
-
-    protected Commitment() {
-    }
+    private final AppUser user;
+    private final CommitmentDetection detection;
+    private final String bankName;
+    private final LocalDate nextDueDate;
 
     public Commitment(AppUser user, CommitmentDetection detection) {
+        super(detection.getMerchant(), detection.getEstimatedAmount(),
+                detection.getEstimatedFrequency());
+        if (user == null) {
+            throw new InvalidCommitmentException("user must not be null");
+        }
+        if (detection == null) {
+            throw new InvalidCommitmentException("detection must not be null");
+        }
         this.user = user;
         this.detection = detection;
-        this.merchant = detection.getMerchant();
         this.bankName = detection.getBankAccount().getBankName();
-        this.amount = detection.getEstimatedAmount();
-        this.frequency = detection.getEstimatedFrequency();
         this.nextDueDate = detection.getNextEstimatedPaymentDate();
+    }
+
+    public Commitment(Long id, AppUser user, CommitmentDetection detection, String merchant,
+                      String bankName, BigDecimal amount, Frequency frequency, LocalDate nextDueDate) {
+        super(merchant, amount, frequency);
+        if (user == null) {
+            throw new InvalidCommitmentException("user must not be null");
+        }
+        if (detection == null) {
+            throw new InvalidCommitmentException("detection must not be null");
+        }
+        this.id = id;
+        this.user = user;
+        this.detection = detection;
+        this.bankName = bankName;
+        this.nextDueDate = nextDueDate;
     }
 
     public Long getId() {
         return id;
+    }
+
+    public void assignId(Long id) {
+        this.id = id;
     }
 
     public AppUser getUser() {
@@ -76,23 +67,24 @@ public class Commitment {
         return detection;
     }
 
-    public String getMerchant() {
-        return merchant;
-    }
-
     public String getBankName() {
         return bankName;
     }
 
-    public BigDecimal getAmount() {
-        return amount;
-    }
+    // --- RecurringObligation contract ---
 
-    public Frequency getFrequency() {
-        return frequency;
-    }
-
-    public LocalDate getNextDueDate() {
+    @Override
+    public LocalDate nextDueDate() {
         return nextDueDate;
+    }
+
+    @Override
+    public boolean isActive() {
+        return true;
+    }
+
+    @Override
+    public String statusLabel() {
+        return "ACTIVE_COMMITMENT";
     }
 }

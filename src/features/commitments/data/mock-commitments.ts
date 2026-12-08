@@ -19,8 +19,15 @@ export interface Commitment {
   category: CommitmentCategory;
   amount: number;
   frequency: Frequency;
-  bank: "Maybank" | "CIMB" | "GXBank";
+  /** Backend bank name as-is; unknown banks display via the generic
+   *  bank-logo fallback rather than being mapped to a known bank. */
+  bank: string;
   dueInDays: number;
+  // ISO date (YYYY-MM-DD) of the next due date, straight from the
+  // backend commitment record. null for mock fixtures without a real
+  // schedule. Components derive day counts from this at render time so
+  // they can never disagree with the backend's calendar dates.
+  nextDueDate: string | null;
   origin: "user" | "detected";
 }
 
@@ -30,7 +37,8 @@ export interface DetectedPayment {
   amount: number;
   frequency: Frequency;
   confidence: number; // 0-100
-  bank: "Maybank" | "CIMB" | "GXBank";
+  /** Backend bank name as-is; the bank-logo catalogue resolves display. */
+  bank: string;
 }
 
 export interface PaymentHistoryEntry {
@@ -50,12 +58,12 @@ export const CATEGORIES: ("All" | CommitmentCategory)[] = [
 ];
 
 export const INITIAL_COMMITMENTS: Commitment[] = [
-  { id: "car-loan", name: "Car Loan", category: "Loans", amount: 800, frequency: "Monthly", bank: "Maybank", dueInDays: 18, origin: "user" },
-  { id: "cimb-cc", name: "CIMB Credit Card", category: "Credit Cards", amount: 620, frequency: "Monthly", bank: "CIMB", dueInDays: 3, origin: "user" },
-  { id: "spaylater", name: "SPayLater", category: "BNPL", amount: 450, frequency: "Monthly", bank: "Maybank", dueInDays: 7, origin: "user" },
-  { id: "netflix", name: "Netflix", category: "Subscriptions", amount: 55, frequency: "Monthly", bank: "GXBank", dueInDays: 22, origin: "user" },
-  { id: "life-insurance", name: "Life Insurance", category: "Insurance", amount: 180, frequency: "Monthly", bank: "CIMB", dueInDays: 12, origin: "user" },
-  { id: "electricity", name: "Electricity Bill", category: "Utilities", amount: 120, frequency: "Monthly", bank: "Maybank", dueInDays: 14, origin: "user" },
+  { id: "car-loan", name: "Car Loan", category: "Loans", amount: 800, frequency: "Monthly", bank: "Maybank", dueInDays: 18, nextDueDate: null, origin: "user" },
+  { id: "cimb-cc", name: "CIMB Credit Card", category: "Credit Cards", amount: 620, frequency: "Monthly", bank: "CIMB", dueInDays: 3, nextDueDate: null, origin: "user" },
+  { id: "spaylater", name: "SPayLater", category: "BNPL", amount: 450, frequency: "Monthly", bank: "Maybank", dueInDays: 7, nextDueDate: null, origin: "user" },
+  { id: "netflix", name: "Netflix", category: "Subscriptions", amount: 55, frequency: "Monthly", bank: "GXBank", dueInDays: 22, nextDueDate: null, origin: "user" },
+  { id: "life-insurance", name: "Life Insurance", category: "Insurance", amount: 180, frequency: "Monthly", bank: "CIMB", dueInDays: 12, nextDueDate: null, origin: "user" },
+  { id: "electricity", name: "Electricity Bill", category: "Utilities", amount: 120, frequency: "Monthly", bank: "Maybank", dueInDays: 14, nextDueDate: null, origin: "user" },
 ];
 
 // Pending auto-detections. "Gym Membership" and "Mobile Plan" are illustrative
@@ -140,4 +148,27 @@ export function urgencyOf(dueInDays: number): "urgent" | "soon" | "later" {
   if (dueInDays <= 5) return "urgent";
   if (dueInDays <= 10) return "soon";
   return "later";
+}
+
+/** Parses an ISO calendar date (YYYY-MM-DD) into a local Date at
+ *  midnight — pure calendar semantics, no timezone shifting. */
+export function isoDateToLocalDate(isoDate: string): Date {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+/** Calendar days from `today`'s local calendar date until the ISO date.
+ *  Both sides are anchored at UTC midnight as pure calendar dates, so
+ *  time-of-day and timezone offsets can never shift the count: the gap
+ *  between 2027-01-01 and 2027-01-08 is always exactly 7. Negative means
+ *  the date is already past. */
+export function calendarDaysUntil(isoDate: string, today: Date): number {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  const target = Date.UTC(year, month - 1, day);
+  const now = Date.UTC(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate()
+  );
+  return Math.round((target - now) / 86_400_000);
 }

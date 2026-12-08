@@ -6,7 +6,7 @@ import { fullDateFor } from "../data/mock-transactions";
 import { formatRm } from "@/lib/format";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/button";
-import { X } from "lucide-react";
+import { XIcon } from "@/components/icons";
 
 const TYPE_LABEL: Record<Transaction["type"], string> = {
   income: "Income",
@@ -52,7 +52,7 @@ export function TransactionDetailModal({
           aria-label="Close transaction details"
           className="flex h-9 w-9 items-center justify-center rounded-md text-muted transition-colors hover:bg-faint hover:text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
         >
-          <X size={18} strokeWidth={2} />
+          <XIcon size={18} />
         </button>
       </div>
 

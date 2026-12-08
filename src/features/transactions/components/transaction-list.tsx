@@ -3,7 +3,7 @@
 import type { Transaction } from "../data/mock-transactions";
 import { dateLabelFor } from "../data/mock-transactions";
 import { formatRm } from "@/lib/format";
-import { ChevronRight } from "lucide-react";
+import { ChevronRightIcon } from "@/components/icons";
 
 function Amount({ transaction }: { transaction: Transaction }) {
   // Transfers render neutral: an own-account move is neither income nor
@@ -53,9 +53,8 @@ export function TransactionRow({
             {transaction.time}
           </span>
         </span>
-        <ChevronRight
+        <ChevronRightIcon
           size={15}
-          strokeWidth={2}
           className="shrink-0 text-muted/70"
         />
       </button>

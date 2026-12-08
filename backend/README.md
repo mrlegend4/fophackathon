@@ -5,6 +5,40 @@ detection: transactions are analysed in Java for recurring patterns, candidates
 are classified by Google Gemini, validated, and stored as pending detections
 that the user confirms or dismisses.
 
+## Coding constraints (mandatory)
+
+The backend complies with six strict coding restrictions:
+
+1. **No Java Collections** — no `ArrayList`, `HashMap`, `HashSet`, `List`,
+   `Map`, `Set`, streams or `Collectors` anywhere in `src/main`.
+2. **Plain arrays only** — every store (`AppUserFileStore`,
+   `BankAccountFileStore`, `TransactionFileStore`,
+   `CommitmentDetectionFileStore`, `CommitmentFileStore`) keeps its records in
+   a plain array with a separate `int` counter, and implements add, search,
+   update, remove, sort and growth (doubling) manually.
+3. **Inheritance and polymorphism** — the abstract `RecurringObligation` is
+   extended by `CommitmentDetection` (AI-detected, pending/confirmed/dismissed)
+   and `Commitment` (user-confirmed, always active). Both override
+   `nextDueDate()`, `isActive()`, `statusLabel()` and `describe()`; services
+   call them polymorphically (duplicate prevention uses `matchesMerchant`,
+   workflow logging uses `describe()`).
+4. **Custom exceptions** — `com.commitwise.exception` defines
+   `InvalidTransactionException`, `InvalidCommitmentException`,
+   `CommitmentNotFoundException`, `CommitmentStateException` and
+   `FileStorageException` (all extending `CommitWiseException`), plus the
+   pre-existing Gemini and auth exceptions. They are thrown from models,
+   stores and services, and mapped to HTTP statuses in `ApiExceptionHandler`.
+5. **File I/O persistence** — all data lives in pipe-delimited text files
+   under the directory configured by `commitwise.data-dir` (default `./data`):
+   `users.txt`, `bank-accounts.txt`, `transactions.txt`,
+   `commitment-detections.txt`, `commitments.txt`. There is no database.
+   Writes are atomic (temp file + move), corrupt lines are skipped with a
+   warning on load, and seeding is skipped when data already exists so
+   restarts never lose user data.
+6. **Clear design** — controllers (HTTP), services (workflow), models,
+   file stores (persistence), Gemini integration and exceptions are in
+   separate packages.
+
 ## Requirements
 
 - Java 25 (LTS)
@@ -48,9 +82,12 @@ cd backend
 ```
 
 The API listens on `http://localhost:8080`. On first start, `SeedData` creates
-demo user id **1** with three bank accounts and 24 seeded transactions
+demo user id **1** with three bank accounts and 23 seeded transactions
 (Netflix, TNB, SPayLater, Car Loan as recurring evidence; Foodpanda/Grab as
-discretionary decoys).
+discretionary decoys). Data is persisted to text files in `backend/data/`;
+seeding only happens when no users exist yet, so restarts keep all user data
+(detections, confirmations and dismissals included). Delete the `data/`
+directory if you want a fresh demo start.
 
 ## Trigger one real Gemini detection run
 
@@ -78,11 +115,15 @@ Automated tests always mock `GeminiClient` and never make real API calls.
 
 ```powershell
 cd backend
-.\mvnw.cmd verify
+.\mvnw.cmd test
 ```
 
 All tests use a mocked `GeminiClient`; no external API calls are made and no
-API key is required.
+API key is required. The suite covers array-based storage, text-file
+persistence across simulated restarts, corrupted-record handling, custom
+exception behaviour, the inheritance hierarchy, the detection workflow
+(including hallucination rejection and duplicate prevention) and the full
+HTTP API workflow.
 
 ## API overview
 
@@ -95,6 +136,11 @@ API key is required.
 | POST | `/api/commitments/{detectionId}/confirm` | Confirm a detection → active commitment |
 | POST | `/api/commitments/{detectionId}/dismiss` | Dismiss a detection |
 | GET | `/api/commitments/pending` | Pending detections (alias of the above) |
+| POST | `/api/salary-detections/run` | Run salary detection for the current user |
+| GET | `/api/salary-detections/pending` | Pending salary detections awaiting review |
+| GET | `/api/salary-detections/confirmed` | Confirmed salary records (future Safe to Spend income input; never pending or dismissed) |
+| POST | `/api/salary-detections/{detectionId}/confirm` | Confirm a salary detection |
+| POST | `/api/salary-detections/{detectionId}/dismiss` | Dismiss a salary detection |
 
 All endpoints require the `X-User-Id` header (hackathon-grade auth stand-in —
 see `CurrentUser` for the production plan).

@@ -62,9 +62,9 @@ export function IncomeExpensesChart() {
             {formatRmCompact(expenses)}
           </dd>
         </div>
-        <div className="rounded-lg bg-[#1DB954]/10 px-3 py-2.5">
-          <dt className="text-[11px] text-[#0E6E3C]">Net cash flow</dt>
-          <dd className="mt-0.5 text-sm font-semibold tabular-nums text-[#0E6E3C]">
+        <div className="rounded-lg bg-[#0E9F6E]/10 px-3 py-2.5">
+          <dt className="text-[11px] text-[#0B7A57]">Net cash flow</dt>
+          <dd className="mt-0.5 text-sm font-semibold tabular-nums text-[#0B7A57]">
             +{formatRmCompact(net)}
           </dd>
         </div>
@@ -109,7 +109,7 @@ function BarsChart({ series }: { series: IncomeExpensePoint[] }) {
         {series.map((point) => (
           <span
             key={point.month}
-            className="flex-1 text-center text-[10px] text-muted sm:text-[11px]"
+            className="flex-1 text-center text-[11px] text-muted"
           >
             {point.month}
           </span>

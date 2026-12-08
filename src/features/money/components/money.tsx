@@ -66,8 +66,8 @@ export function Money() {
                 onClick={() => setTab(id)}
                 className={`inline-flex min-h-[36px] items-center justify-center rounded-md text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo ${
                   isActive
-                    ? "bg-indigo text-white"
-                    : "text-muted hover:bg-faint hover:text-navy"
+                    ? "border border-indigo bg-indigo/10 text-indigo-pressed"
+                    : "border border-transparent text-muted hover:bg-faint hover:text-navy"
                 }`}
               >
                 {label}
@@ -103,7 +103,7 @@ export function Money() {
               </p>
               <div className="mt-4 grid grid-cols-2 divide-x divide-line border-t border-line pt-4">
                 <div className="flex items-center gap-2.5 pr-4">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0E9F6E]/10 text-[#0E6E3C]">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0E9F6E]/10 text-[#0B7A57]">
                     <TrendingUpIcon size={16} />
                   </span>
                   <div>
@@ -114,7 +114,7 @@ export function Money() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2.5 pl-4">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#E25950]/10 text-[#B3261E]">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#CD3D64]/10 text-[#CD3D64]">
                     <TrendingDownIcon size={16} />
                   </span>
                   <div>

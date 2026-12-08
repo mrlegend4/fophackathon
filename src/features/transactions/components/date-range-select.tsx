@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { DateRangeId } from "../data/mock-transactions";
 import { DATE_RANGES } from "../data/mock-transactions";
-import { ChevronDown } from "lucide-react";
+import { ChevronDownIcon } from "@/components/icons";
 
 export function DateRangeSelect({
   value,
@@ -26,7 +26,7 @@ export function DateRangeSelect({
         className="inline-flex min-h-[32px] items-center gap-1.5 whitespace-nowrap rounded-full border border-line-strong bg-white px-3.5 text-xs font-semibold text-navy transition-colors hover:bg-faint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
       >
         {current.label}
-        <ChevronDown size={13} strokeWidth={2} className="text-muted" />
+        <ChevronDownIcon size={13} className="text-muted" />
       </button>
       {open && (
         <>

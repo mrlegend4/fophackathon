@@ -14,13 +14,13 @@ export function FinancialSummary() {
       label: "Monthly income",
       value: formatRm(FINANCIALS.monthlyIncome),
       icon: TrendingUpIcon,
-      iconClass: "bg-[#1DB954]/10 text-[#0E6E3C]",
+      iconClass: "bg-[#0E9F6E]/10 text-[#0B7A57]",
     },
     {
       label: "Monthly expenses",
       value: formatRm(FINANCIALS.monthlyExpenses),
       icon: TrendingDownIcon,
-      iconClass: "bg-[#E25950]/10 text-[#B3261E]",
+      iconClass: "bg-[#CD3D64]/10 text-[#CD3D64]",
     },
     {
       label: "Total commitments",

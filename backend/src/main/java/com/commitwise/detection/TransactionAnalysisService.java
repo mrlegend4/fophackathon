@@ -7,17 +7,13 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
  * Deterministic Java pre-processing: groups transactions by merchant and
  * finds recurring-payment candidates so only a small, relevant subset is
  * sent to Gemini. Candidates need at least 3 occurrences with a roughly
- * consistent amount and a roughly regular interval.
+ * consistent amount and a roughly regular interval. Grouping uses plain
+ * arrays only — no Collections.
  */
 @Service
 public class TransactionAnalysisService {
@@ -31,112 +27,230 @@ public class TransactionAnalysisService {
     /** Coefficient of variation threshold for interval regularity. */
     private static final double INTERVAL_CV_THRESHOLD = 0.5;
 
-    public record Candidate(String merchant, List<Transaction> transactions) {
+    /** A merchant group of transactions. */
+    public static final class Candidate {
+        private final String merchant;
+        private final Transaction[] transactions;
+        private final int transactionCount;
+
+        public Candidate(String merchant, Transaction[] transactions, int transactionCount) {
+            this.merchant = merchant;
+            this.transactions = transactions;
+            this.transactionCount = transactionCount;
+        }
+
+        public String merchant() {
+            return merchant;
+        }
+
+        public Transaction[] transactions() {
+            return transactions;
+        }
+
+        public int transactionCount() {
+            return transactionCount;
+        }
+
         public BigDecimal medianAmount() {
-            List<BigDecimal> sorted = transactions.stream()
-                    .map(Transaction::getAmount)
-                    .sorted()
-                    .toList();
-            int mid = sorted.size() / 2;
-            if (sorted.size() % 2 == 1) {
-                return sorted.get(mid);
+            BigDecimal[] amounts = new BigDecimal[transactionCount];
+            for (int i = 0; i < transactionCount; i++) {
+                amounts[i] = transactions[i].getAmount();
             }
-            return sorted.get(mid - 1).add(sorted.get(mid))
+            sortAsc(amounts);
+            int mid = transactionCount / 2;
+            if (transactionCount % 2 == 1) {
+                return amounts[mid];
+            }
+            return amounts[mid - 1].add(amounts[mid])
                     .divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
         }
 
         public long medianIntervalDays() {
-            List<LocalDate> dates = transactions.stream()
-                    .map(Transaction::getTransactionDate)
-                    .sorted()
-                    .toList();
-            List<Long> gaps = new ArrayList<>();
-            for (int i = 1; i < dates.size(); i++) {
-                gaps.add(ChronoUnit.DAYS.between(dates.get(i - 1), dates.get(i)));
-            }
-            if (gaps.isEmpty()) {
+            LocalDate[] dates = sortedDates();
+            int gapCount = transactionCount - 1;
+            if (gapCount <= 0) {
                 return 0;
             }
-            List<Long> sorted = gaps.stream().sorted().toList();
-            return sorted.get(sorted.size() / 2);
+            long[] gaps = new long[gapCount];
+            for (int i = 0; i < gapCount; i++) {
+                gaps[i] = ChronoUnit.DAYS.between(dates[i], dates[i + 1]);
+            }
+            sortAsc(gaps);
+            return gaps[gapCount / 2];
         }
 
         public LocalDate latestDate() {
-            return transactions.stream()
-                    .map(Transaction::getTransactionDate)
-                    .max(Comparator.naturalOrder())
-                    .orElseThrow();
+            LocalDate latest = null;
+            for (int i = 0; i < transactionCount; i++) {
+                LocalDate date = transactions[i].getTransactionDate();
+                if (latest == null || date.isAfter(latest)) {
+                    latest = date;
+                }
+            }
+            return latest;
+        }
+
+        private LocalDate[] sortedDates() {
+            LocalDate[] dates = new LocalDate[transactionCount];
+            for (int i = 0; i < transactionCount; i++) {
+                dates[i] = transactions[i].getTransactionDate();
+            }
+            for (int i = 1; i < transactionCount; i++) {
+                LocalDate key = dates[i];
+                int j = i - 1;
+                while (j >= 0 && dates[j].isAfter(key)) {
+                    dates[j + 1] = dates[j];
+                    j--;
+                }
+                dates[j + 1] = key;
+            }
+            return dates;
+        }
+
+        static void sortAsc(BigDecimal[] array) {
+            for (int i = 1; i < array.length; i++) {
+                BigDecimal key = array[i];
+                int j = i - 1;
+                while (j >= 0 && array[j].compareTo(key) > 0) {
+                    array[j + 1] = array[j];
+                    j--;
+                }
+                array[j + 1] = key;
+            }
+        }
+
+        static void sortAsc(long[] array) {
+            for (int i = 1; i < array.length; i++) {
+                long key = array[i];
+                int j = i - 1;
+                while (j >= 0 && array[j] > key) {
+                    array[j + 1] = array[j];
+                    j--;
+                }
+                array[j + 1] = key;
+            }
         }
     }
 
-    public List<Candidate> findRecurringCandidates(List<Transaction> transactions) {
-        // Only expenses and transfers can be commitments; income never is.
-        Map<String, List<Transaction>> byMerchant = transactions.stream()
-                .filter(t -> t.getType() == Transaction.Type.EXPENSE || t.getType() == Transaction.Type.TRANSFER)
-                .collect(Collectors.groupingBy(
-                        t -> normalise(t.getMerchant()),
-                        Collectors.toList()));
+    public Candidate[] findRecurringCandidates(Transaction[] transactions, int totalCount) {
+        // Group by normalised merchant using plain arrays: merchants holds
+        // the distinct keys, groups the per-merchant transactions.
+        String[] merchants = new String[totalCount];
+        Transaction[][] groups = new Transaction[totalCount][];
+        int[] groupCounts = new int[totalCount];
+        int merchantCount = 0;
 
-        List<Candidate> candidates = new ArrayList<>();
-        for (Map.Entry<String, List<Transaction>> entry : byMerchant.entrySet()) {
-            List<Transaction> group = entry.getValue();
-            if (group.size() < MIN_OCCURRENCES) {
+        for (int i = 0; i < totalCount; i++) {
+            Transaction tx = transactions[i];
+            if (tx.getType() != Transaction.Type.EXPENSE
+                    && tx.getType() != Transaction.Type.TRANSFER) {
+                continue;
+            }
+            String key = normalise(tx.getMerchant());
+            int groupIndex = indexOfMerchant(merchants, merchantCount, key);
+            if (groupIndex < 0) {
+                merchants[merchantCount] = key;
+                groups[merchantCount] = new Transaction[totalCount];
+                groupIndex = merchantCount;
+                merchantCount++;
+            }
+            if (groupCounts[groupIndex] == groups[groupIndex].length) {
+                Transaction[] grown = new Transaction[groups[groupIndex].length * 2];
+                System.arraycopy(groups[groupIndex], 0, grown, 0, groups[groupIndex].length);
+                groups[groupIndex] = grown;
+            }
+            groups[groupIndex][groupCounts[groupIndex]++] = tx;
+        }
+
+        Candidate[] candidates = new Candidate[merchantCount];
+        int candidateCount = 0;
+        for (int g = 0; g < merchantCount; g++) {
+            Transaction[] group = new Transaction[groupCounts[g]];
+            System.arraycopy(groups[g], 0, group, 0, groupCounts[g]);
+            if (groupCounts[g] < MIN_OCCURRENCES) {
                 continue;
             }
             if (!amountsConsistent(group) || !intervalsRegular(group)) {
                 continue;
             }
-            candidates.add(new Candidate(entry.getKey(), group));
+            candidates[candidateCount++] = new Candidate(merchants[g], group, groupCounts[g]);
         }
-        return candidates;
+        Candidate[] exact = new Candidate[candidateCount];
+        System.arraycopy(candidates, 0, exact, 0, candidateCount);
+        return exact;
+    }
+
+    private static int indexOfMerchant(String[] merchants, int merchantCount, String key) {
+        for (int i = 0; i < merchantCount; i++) {
+            if (merchants[i].equals(key)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /**
      * Rejects "commitments" where amounts vary wildly (dining, groceries).
      * Commitment amounts are normally identical instalments.
      */
-    private boolean amountsConsistent(List<Transaction> group) {
-        List<BigDecimal> sorted = group.stream()
-                .map(Transaction::getAmount)
-                .sorted()
-                .toList();
-        int mid = sorted.size() / 2;
-        BigDecimal median = sorted.size() % 2 == 1
-                ? sorted.get(mid)
-                : sorted.get(mid - 1).add(sorted.get(mid))
+    private boolean amountsConsistent(Transaction[] group) {
+        BigDecimal[] amounts = new BigDecimal[group.length];
+        for (int i = 0; i < group.length; i++) {
+            amounts[i] = group[i].getAmount();
+        }
+        Candidate.sortAsc(amounts);
+        int mid = amounts.length / 2;
+        BigDecimal median = amounts.length % 2 == 1
+                ? amounts[mid]
+                : amounts[mid - 1].add(amounts[mid])
                         .divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
         BigDecimal tolerance = median.multiply(AMOUNT_TOLERANCE);
         BigDecimal min = median.subtract(tolerance);
         BigDecimal max = median.add(tolerance);
-        return group.stream()
-                .allMatch(t -> t.getAmount().compareTo(min) >= 0 && t.getAmount().compareTo(max) <= 0);
+        for (Transaction t : group) {
+            if (t.getAmount().compareTo(min) < 0 || t.getAmount().compareTo(max) > 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
      * Rejects groups whose gaps between payments are irregular. Recurring
      * obligations have roughly even spacing.
      */
-    private boolean intervalsRegular(List<Transaction> group) {
-        List<LocalDate> dates = group.stream()
-                .map(Transaction::getTransactionDate)
-                .sorted()
-                .toList();
-        List<Long> gaps = new ArrayList<>();
-        for (int i = 1; i < dates.size(); i++) {
-            gaps.add(ChronoUnit.DAYS.between(dates.get(i - 1), dates.get(i)));
+    private boolean intervalsRegular(Transaction[] group) {
+        LocalDate[] dates = new LocalDate[group.length];
+        for (int i = 0; i < group.length; i++) {
+            dates[i] = group[i].getTransactionDate();
         }
-        if (gaps.isEmpty()) {
+        for (int i = 1; i < dates.length; i++) {
+            LocalDate key = dates[i];
+            int j = i - 1;
+            while (j >= 0 && dates[j].isAfter(key)) {
+                dates[j + 1] = dates[j];
+                j--;
+            }
+            dates[j + 1] = key;
+        }
+        int gapCount = dates.length - 1;
+        if (gapCount <= 0) {
             return false;
         }
-        double mean = gaps.stream().mapToLong(Long::longValue).average().orElse(0);
+        double sum = 0;
+        for (int i = 0; i < gapCount; i++) {
+            sum += ChronoUnit.DAYS.between(dates[i], dates[i + 1]);
+        }
+        double mean = sum / gapCount;
         if (mean <= 0) {
             return false;
         }
-        double variance = gaps.stream()
-                .mapToDouble(g -> (g - mean) * (g - mean))
-                .average()
-                .orElse(0);
-        double cv = Math.sqrt(variance) / mean;
+        double sqSum = 0;
+        for (int i = 0; i < gapCount; i++) {
+            double gap = ChronoUnit.DAYS.between(dates[i], dates[i + 1]);
+            sqSum += (gap - mean) * (gap - mean);
+        }
+        double cv = Math.sqrt(sqSum / gapCount) / mean;
         return cv <= INTERVAL_CV_THRESHOLD;
     }
 

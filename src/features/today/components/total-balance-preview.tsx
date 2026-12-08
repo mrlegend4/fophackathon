@@ -1,19 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import type { Bank } from "@/features/banks/types";
+import type { BankAccount } from "@/features/banks/lib/api";
+import { bankFromCatalogue } from "@/features/banks/data/bank-catalogue";
 import { formatRm } from "@/lib/format";
 import { BankLogo } from "@/components/bank-logo";
 import { StatusBadge } from "@/features/banks/components/status-badge";
 import { ChevronRightIcon } from "@/components/icons";
 
-// Compact balance + bank preview for Today: total across connected
-// accounts plus one row per connected bank. Management actions live on
-// the Accounts page; this only links there.
-export function TotalBalancePreview({ banks }: { banks: Bank[] }) {
-  const connected = banks.filter((bank) => bank.connection);
-  const total = connected.reduce(
-    (sum, bank) => sum + (bank.account?.balance ?? 0),
+// Compact balance + account preview for Today: total across connected
+// accounts with a known balance plus one row per connected account.
+// Management actions live on the Accounts page; this only links there.
+//
+// All data is backend truth. Disconnected accounts are excluded. A null
+// balance is never treated as RM0 — the row shows "Balance not set" and
+// contributes nothing to the total. This presentation total is separate
+// from the Safe to Spend engine's startingBalance, which comes from
+// GET /api/safetospend.
+export function TotalBalancePreview({ accounts }: { accounts: BankAccount[] }) {
+  const connected = accounts.filter((account) => account.connected);
+  // Only known balances are summed; null balances contribute nothing.
+  const withBalance = connected.filter(
+    (account) => account.availableBalance !== null
+  );
+  const total = withBalance.reduce(
+    (sum, account) => sum + (account.availableBalance ?? 0),
     0
   );
 
@@ -46,30 +57,41 @@ export function TotalBalancePreview({ banks }: { banks: Bank[] }) {
       </p>
 
       <ul className="mt-3 divide-y divide-line border-t border-line">
-        {connected.map((bank) => (
-          <li
-            key={bank.definition.id}
-            className="flex items-center justify-between gap-3 py-2.5"
-          >
-            <div className="flex min-w-0 items-center gap-2.5">
-              <BankLogo bank={bank.definition} />
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-navy">
-                  {bank.definition.shortName}
-                </p>
-                <p className="text-xs text-muted">
-                  {bank.account?.maskedNumber}
-                </p>
+        {connected.map((account) => {
+          const bank = bankFromCatalogue(account.bankName);
+          return (
+            <li
+              key={account.id}
+              className="flex items-center justify-between gap-3 py-2.5"
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <BankLogo bank={bank} />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-navy">
+                    {bank.shortName}
+                  </p>
+                  <p className="text-xs text-muted">
+                    {account.maskedAccountNumber}
+                  </p>
+                </div>
               </div>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <StatusBadge status={bank.connection?.status ?? "disconnected"} />
-              <p className="text-sm font-semibold tabular-nums text-navy">
-                {formatRm(bank.account?.balance ?? 0)}
-              </p>
-            </div>
-          </li>
-        ))}
+              <div className="flex items-center gap-2.5">
+                <StatusBadge
+                  status={account.connected ? "connected" : "disconnected"}
+                />
+                {account.availableBalance === null ? (
+                  <p className="text-sm font-medium text-muted">
+                    Balance not set
+                  </p>
+                ) : (
+                  <p className="text-sm font-semibold tabular-nums text-navy">
+                    {formatRm(account.availableBalance)}
+                  </p>
+                )}
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

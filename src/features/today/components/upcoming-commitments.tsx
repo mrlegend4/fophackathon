@@ -1,25 +1,55 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { formatRm } from "@/lib/format";
+import { useCommitments } from "@/features/commitments/lib/use-commitments";
 import {
-  INITIAL_COMMITMENTS,
   urgencyOf,
+  calendarDaysUntil,
+  type Commitment,
 } from "@/features/commitments/data/mock-commitments";
-import { ChevronRight } from "lucide-react";
+import { ChevronRightIcon } from "@/components/icons";
 
-// Concise preview of the next seven days of confirmed commitments. Links to
-// the full Commitments page; never shows the whole management interface.
+// Concise preview of the next seven days of confirmed commitments, read
+// from the shared commitment store so confirmations on the Commitments
+// page appear here without a reload. Links to the full Commitments page;
+// never shows the whole management interface.
+//
+// The seven-day window uses calendar-date semantics derived from the
+// backend's ISO nextDueDate at render time — never a load-time snapshot —
+// so the filter cannot drift or off-by-one against the engine's dates.
+
+function daysUntilDue(commitment: Commitment, today: Date): number {
+  if (commitment.nextDueDate !== null) {
+    return calendarDaysUntil(commitment.nextDueDate, today);
+  }
+  // Mock fixtures without a schedule keep their relative day counts.
+  return commitment.dueInDays;
+}
+
 export function UpcomingCommitments() {
+  const { commitments, loadState } = useCommitments();
 
-  const upcoming = useMemo(
-    () =>
-      INITIAL_COMMITMENTS.filter((c) => c.dueInDays <= 7).sort(
-        (a, b) => a.dueInDays - b.dueInDays
-      ),
-    []
-  );
+  // `new Date()` must not run during prerender; the calendar window is
+  // resolved after mount.
+  const [today, setToday] = useState<Date | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setToday(new Date()), 0);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const upcoming = useMemo(() => {
+    if (today === null) return [];
+    return [...commitments]
+      .map((commitment) => ({
+        commitment,
+        dueInDays: daysUntilDue(commitment, today),
+      }))
+      .filter((entry) => entry.dueInDays >= 0 && entry.dueInDays <= 7)
+      .sort((a, b) => a.dueInDays - b.dueInDays);
+  }, [commitments, today]);
 
   return (
     <section
@@ -35,12 +65,12 @@ export function UpcomingCommitments() {
           className="inline-flex min-h-[32px] items-center gap-0.5 text-xs font-semibold text-indigo transition-colors hover:text-indigo-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
         >
           View commitments
-          <ChevronRight size={13} strokeWidth={2} />
+          <ChevronRightIcon size={13} />
         </Link>
       </div>
       <ul className="divide-y divide-line">
-        {upcoming.map((commitment) => {
-          const urgency = urgencyOf(commitment.dueInDays);
+        {upcoming.map(({ commitment, dueInDays }) => {
+          const urgency = urgencyOf(dueInDays);
           return (
             <li
               key={commitment.id}
@@ -57,7 +87,8 @@ export function UpcomingCommitments() {
                       : "text-muted"
                   }`}
                 >
-                  Due in {commitment.dueInDays} days · {commitment.bank}
+                  {dueInDays === 0 ? "Due today" : `Due in ${dueInDays} days`} ·{" "}
+                  {commitment.bank}
                 </p>
               </div>
               <p className="shrink-0 text-sm font-semibold tabular-nums text-navy">
@@ -68,7 +99,9 @@ export function UpcomingCommitments() {
         })}
         {upcoming.length === 0 && (
           <li className="px-5 py-6 text-center text-sm text-muted">
-            No payments due in the next seven days.
+            {loadState === "loading"
+              ? "Loading your commitments…"
+              : "No payments due in the next seven days."}
           </li>
         )}
       </ul>

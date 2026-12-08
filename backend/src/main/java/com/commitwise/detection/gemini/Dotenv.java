@@ -1,48 +1,53 @@
 package com.commitwise.detection.gemini;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * Minimal .env reader used by the Gemini configuration. Real environment
  * variables always take precedence; backend/.env is the developer fallback.
+ * Uses plain arrays only.
  */
 final class Dotenv {
 
     private Dotenv() {
     }
 
-    static Map<String, String> load(Path path) {
-        Map<String, String> values = new HashMap<>();
+    /** Value from the .env file, or null when absent. Never reads env vars. */
+    static String fromFile(Path path, String key) {
         if (!Files.exists(path)) {
-            return values;
+            return null;
         }
-        try {
-            for (String line : Files.readAllLines(path)) {
+        try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
                 String trimmed = line.trim();
                 if (trimmed.isEmpty() || trimmed.startsWith("#") || !trimmed.contains("=")) {
                     continue;
                 }
                 int eq = trimmed.indexOf('=');
-                values.put(trimmed.substring(0, eq).trim(), trimmed.substring(eq + 1).trim());
+                if (trimmed.substring(0, eq).trim().equals(key)) {
+                    return trimmed.substring(eq + 1).trim();
+                }
             }
         } catch (IOException e) {
-            return values;
+            return null;
         }
-        return values;
+        return null;
     }
 
     /** Environment variable first, then .env, then the default. */
-    static String resolve(String key, String dotenvValue, String fallback) {
+    static String resolve(Path file, String key, String fallback) {
         String env = System.getenv(key);
         if (env != null && !env.isBlank()) {
             return env;
         }
-        if (dotenvValue != null && !dotenvValue.isBlank()) {
-            return dotenvValue;
+        String fromFile = fromFile(file, key);
+        if (fromFile != null && !fromFile.isBlank()) {
+            return fromFile;
         }
         return fallback;
     }

@@ -1,96 +1,134 @@
 package com.commitwise.detection;
 
 import com.commitwise.bank.BankAccount;
-import com.commitwise.bank.BankAccountRepository;
+import com.commitwise.bank.BankAccountFileStore;
+import com.commitwise.commitment.Frequency;
+import com.commitwise.commitment.RecurringObligation;
 import com.commitwise.detection.gemini.GeminiClient;
 import com.commitwise.detection.gemini.GeminiException;
 import com.commitwise.transaction.Transaction;
-import com.commitwise.transaction.TransactionRepository;
+import com.commitwise.transaction.TransactionFileStore;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 /**
  * Coordinates the detection workflow: retrieve transactions, pre-process in
  * Java, ask Gemini to classify, validate its JSON response against the real
- * transaction data, and persist non-duplicate detections.
+ * transaction data, and persist non-duplicate detections. All object
+ * storage uses plain arrays; persistence is the text-file store layer.
  */
 @Service
 public class CommitmentDetectionService {
 
     private static final Logger log = LoggerFactory.getLogger(CommitmentDetectionService.class);
 
-    private final BankAccountRepository bankAccountRepository;
-    private final TransactionRepository transactionRepository;
-    private final CommitmentDetectionRepository detectionRepository;
+    private final BankAccountFileStore bankAccounts;
+    private final TransactionFileStore transactionStore;
+    private final CommitmentDetectionFileStore detectionStore;
     private final TransactionAnalysisService analysisService;
     private final GeminiClient gemini;
     private final ObjectMapper objectMapper;
 
     public CommitmentDetectionService(
-            BankAccountRepository bankAccountRepository,
-            TransactionRepository transactionRepository,
-            CommitmentDetectionRepository detectionRepository,
+            BankAccountFileStore bankAccounts,
+            TransactionFileStore transactionStore,
+            CommitmentDetectionFileStore detectionStore,
             TransactionAnalysisService analysisService,
             GeminiClient gemini,
             ObjectMapper objectMapper) {
-        this.bankAccountRepository = bankAccountRepository;
-        this.transactionRepository = transactionRepository;
-        this.detectionRepository = detectionRepository;
+        this.bankAccounts = bankAccounts;
+        this.transactionStore = transactionStore;
+        this.detectionStore = detectionStore;
         this.analysisService = analysisService;
         this.gemini = gemini;
         this.objectMapper = objectMapper;
     }
 
-    public record DetectionOutcome(
-            List<CommitmentDetection> created,
-            List<CommitmentDetection> pending,
-            int candidatesAnalysed) {
+    public static final class DetectionOutcome {
+        private final CommitmentDetection[] created;
+        private final int createdCount;
+        private final CommitmentDetection[] pending;
+        private final int pendingCount;
+        private final int candidatesAnalysed;
+
+        public DetectionOutcome(CommitmentDetection[] created, int createdCount,
+                                CommitmentDetection[] pending, int pendingCount,
+                                int candidatesAnalysed) {
+            this.created = created;
+            this.createdCount = createdCount;
+            this.pending = pending;
+            this.pendingCount = pendingCount;
+            this.candidatesAnalysed = candidatesAnalysed;
+        }
+
+        public CommitmentDetection[] created() {
+            return created;
+        }
+
+        public int createdCount() {
+            return createdCount;
+        }
+
+        public CommitmentDetection[] pending() {
+            return pending;
+        }
+
+        public int pendingCount() {
+            return pendingCount;
+        }
+
+        public int candidatesAnalysed() {
+            return candidatesAnalysed;
+        }
     }
 
-    @Transactional
     public DetectionOutcome runDetection(Long userId) {
-        List<BankAccount> accounts = bankAccountRepository.findByUserId(userId);
-        if (accounts.isEmpty()) {
+        BankAccount[] accounts = bankAccounts.findByUserId(userId);
+        if (accounts.length == 0) {
             throw new IllegalArgumentException("No bank accounts connected for user " + userId);
         }
-        List<Transaction> transactions =
-                transactionRepository.findByBankAccountInOrderByTransactionDateDesc(accounts);
-        if (transactions.size() < TransactionAnalysisService.MIN_OCCURRENCES) {
+        Transaction[] transactions = transactionStore.findByAccountsOrderByDateDesc(
+                accounts, accounts.length);
+        if (transactions.length < TransactionAnalysisService.MIN_OCCURRENCES) {
             throw new InsufficientHistoryException(
                     "Not enough transaction history to analyse: at least "
                     + TransactionAnalysisService.MIN_OCCURRENCES + " transactions are required.");
         }
 
-        List<TransactionAnalysisService.Candidate> candidates =
-                analysisService.findRecurringCandidates(transactions);
-        if (candidates.isEmpty()) {
-            return new DetectionOutcome(List.of(), findPending(userId), 0);
+        TransactionAnalysisService.Candidate[] candidates =
+                analysisService.findRecurringCandidates(transactions, transactions.length);
+        if (candidates.length == 0) {
+            return new DetectionOutcome(new CommitmentDetection[0], 0,
+                    findPending(userId), detectionStore.findByUserAndStatusOrderByDateDesc(
+                            userId, CommitmentDetection.Status.PENDING_CONFIRMATION).length,
+                    0);
         }
 
         String rawResponse = callGemini(candidates);
-        List<GeminiFinding> findings = parseAndValidate(rawResponse, candidates);
+        GeminiFinding[] findings = parseAndValidate(rawResponse, candidates);
 
-        List<CommitmentDetection> created = new ArrayList<>();
-        for (GeminiFinding finding : findings) {
+        CommitmentDetection[] created = new CommitmentDetection[findings.length];
+        int createdCount = 0;
+        for (int i = 0; i < findings.length; i++) {
+            GeminiFinding finding = findings[i];
             if (isDuplicate(userId, finding)) {
                 continue;
             }
+            Transaction[] evidence = finding.candidate.transactions();
+            long[] evidenceIds = new long[evidence.length];
+            for (int e = 0; e < evidence.length; e++) {
+                evidenceIds[e] = evidence[e].getId();
+            }
             CommitmentDetection detection = new CommitmentDetection(
-                    finding.candidate.transactions().get(0).getBankAccount(),
-                    finding.candidate.transactions().get(0).getMerchant(),
+                    evidence[0].getBankAccount(),
+                    evidence[0].getMerchant(),
                     finding.category,
                     finding.candidate.medianAmount(),
                     finding.frequency,
@@ -98,16 +136,20 @@ public class CommitmentDetectionService {
                     estimateNextDate(finding),
                     finding.explanation,
                     finding.confidence,
-                    finding.candidate.transactions().stream().map(Transaction::getId).toList(),
+                    evidenceIds,
+                    evidenceIds.length,
                     CommitmentDetection.Status.PENDING_CONFIRMATION);
-            created.add(detectionRepository.save(detection));
+            created[createdCount++] = detectionStore.save(detection);
         }
         log.info("Detection for user {}: {} candidates, {} new detections",
-                userId, candidates.size(), created.size());
-        return new DetectionOutcome(created, findPending(userId), candidates.size());
+                userId, candidates.length, createdCount);
+        CommitmentDetection[] exactCreated = new CommitmentDetection[createdCount];
+        System.arraycopy(created, 0, exactCreated, 0, createdCount);
+        return new DetectionOutcome(exactCreated, createdCount, findPending(userId),
+                findPending(userId).length, candidates.length);
     }
 
-    private String callGemini(List<TransactionAnalysisService.Candidate> candidates) {
+    private String callGemini(TransactionAnalysisService.Candidate[] candidates) {
         String systemPrompt = """
                 You are a financial analyst identifying recurring payment commitments from
                 a user's bank transaction history. Each candidate below is a group of
@@ -144,33 +186,44 @@ public class CommitmentDetectionService {
                 """;
 
         StringBuilder userPrompt = new StringBuilder("Transaction candidates:\n");
-        for (int i = 0; i < candidates.size(); i++) {
-            TransactionAnalysisService.Candidate candidate = candidates.get(i);
+        for (int i = 0; i < candidates.length; i++) {
+            TransactionAnalysisService.Candidate candidate = candidates[i];
             userPrompt.append("\nCandidate ").append(i + 1).append(": ")
-                    .append(candidate.transactions().get(0).getMerchant()).append('\n');
-            for (Transaction t : candidate.transactions()) {
-                userPrompt.append("- id=").append(t.getId())
-                        .append(" merchant=").append(t.getMerchant())
-                        .append(" amount=").append(t.getAmount().toPlainString())
-                        .append(" date=").append(t.getTransactionDate())
-                        .append(" type=").append(t.getType())
-                        .append(" bank=").append(t.getBankAccount().getBankName())
+                    .append(candidate.transactions()[0].getMerchant()).append('\n');
+            for (int t = 0; t < candidate.transactionCount(); t++) {
+                Transaction transaction = candidate.transactions()[t];
+                userPrompt.append("- id=").append(transaction.getId())
+                        .append(" merchant=").append(transaction.getMerchant())
+                        .append(" amount=").append(transaction.getAmount().toPlainString())
+                        .append(" date=").append(transaction.getTransactionDate())
+                        .append(" type=").append(transaction.getType())
+                        .append(" bank=").append(transaction.getBankAccount().getBankName())
                         .append('\n');
             }
         }
         return gemini.generateJson(systemPrompt, userPrompt.toString());
     }
 
-    private record GeminiFinding(
-            TransactionAnalysisService.Candidate candidate,
-            CommitmentDetection.Category category,
-            CommitmentDetection.Frequency frequency,
-            Integer confidence,
-            String explanation) {
+    private static final class GeminiFinding {
+        final TransactionAnalysisService.Candidate candidate;
+        final CommitmentDetection.Category category;
+        final Frequency frequency;
+        final Integer confidence;
+        final String explanation;
+
+        GeminiFinding(TransactionAnalysisService.Candidate candidate,
+                      CommitmentDetection.Category category, Frequency frequency,
+                      Integer confidence, String explanation) {
+            this.candidate = candidate;
+            this.category = category;
+            this.frequency = frequency;
+            this.confidence = confidence;
+            this.explanation = explanation;
+        }
     }
 
-    private List<GeminiFinding> parseAndValidate(
-            String raw, List<TransactionAnalysisService.Candidate> candidates) {
+    private GeminiFinding[] parseAndValidate(
+            String raw, TransactionAnalysisService.Candidate[] candidates) {
         JsonNode root;
         try {
             root = objectMapper.readTree(raw);
@@ -178,21 +231,26 @@ public class CommitmentDetectionService {
             throw new GeminiException("Gemini returned invalid JSON: " + e.getMessage());
         }
         JsonNode findings = root.path("findings");
-        if (!findings.isArray()) {
-            throw new GeminiException("Gemini response missing 'findings' array");
+        if (!findings.isArray() || findings.isEmpty()) {
+            return new GeminiFinding[0];
         }
 
-        Set<Long> usedIds = new HashSet<>();
-        List<GeminiFinding> validated = new ArrayList<>();
+        long[] usedMerchantsHashes = new long[findings.size()];
+        int usedCount = 0;
+        GeminiFinding[] validated = new GeminiFinding[findings.size()];
+        int validatedCount = 0;
         for (JsonNode finding : findings) {
             String merchant = finding.path("merchant").asText("").trim();
             if (merchant.isEmpty()) {
                 continue;
             }
-            TransactionAnalysisService.Candidate candidate = candidates.stream()
-                    .filter(c -> c.merchant().equalsIgnoreCase(normaliseMerchant(merchant)))
-                    .findFirst()
-                    .orElse(null);
+            TransactionAnalysisService.Candidate candidate = null;
+            for (int i = 0; i < candidates.length; i++) {
+                if (candidates[i].merchant().equalsIgnoreCase(normaliseMerchant(merchant))) {
+                    candidate = candidates[i];
+                    break;
+                }
+            }
             if (candidate == null) {
                 log.warn("Rejecting Gemini finding for unknown merchant: {}", merchant);
                 continue;
@@ -207,8 +265,8 @@ public class CommitmentDetectionService {
 
             CommitmentDetection.Category category = parseEnum(
                     finding.path("category").asText(""), CommitmentDetection.Category.class);
-            CommitmentDetection.Frequency frequency = parseEnum(
-                    finding.path("frequency").asText(""), CommitmentDetection.Frequency.class);
+            Frequency frequency = parseEnum(
+                    finding.path("frequency").asText(""), Frequency.class);
             if (category == null || frequency == null) {
                 log.warn("Rejecting finding for {}: invalid category or frequency", merchant);
                 continue;
@@ -221,14 +279,17 @@ public class CommitmentDetectionService {
             if (explanation.length() > 500) {
                 explanation = explanation.substring(0, 500);
             }
-            validated.add(new GeminiFinding(candidate, category, frequency, confidence, explanation));
+            validated[validatedCount++] = new GeminiFinding(
+                    candidate, category, frequency, confidence, explanation);
         }
-        return validated;
+        GeminiFinding[] exact = new GeminiFinding[validatedCount];
+        System.arraycopy(validated, 0, exact, 0, validatedCount);
+        return exact;
     }
 
     /**
      * Every supporting ID must exist in the candidate's transactions and the
-     * set must not be empty. Gemini cannot reference transactions we never
+     * list must not be empty. Gemini cannot reference transactions we never
      * sent.
      */
     private boolean validateTransactionIds(
@@ -236,20 +297,29 @@ public class CommitmentDetectionService {
         if (!idsNode.isArray() || idsNode.isEmpty()) {
             return false;
         }
-        Set<Long> candidateIds = candidate.transactions().stream()
-                .map(Transaction::getId)
-                .collect(java.util.stream.Collectors.toSet());
+        long[] candidateIds = new long[candidate.transactionCount()];
+        for (int i = 0; i < candidate.transactionCount(); i++) {
+            candidateIds[i] = candidate.transactions()[i].getId();
+        }
         for (JsonNode idNode : idsNode) {
-            if (!idNode.canConvertToLong() || !candidateIds.contains(idNode.asLong())) {
+            if (!idNode.canConvertToLong() || !containsId(candidateIds, idNode.asLong())) {
                 return false;
             }
         }
         return true;
     }
 
+    private static boolean containsId(long[] ids, long value) {
+        for (long id : ids) {
+            if (id == value) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private LocalDate estimateNextDate(GeminiFinding finding) {
-        TransactionAnalysisService.Candidate candidate = finding.candidate;
-        LocalDate latest = candidate.latestDate();
+        LocalDate latest = finding.candidate.latestDate();
         return switch (finding.frequency) {
             case WEEKLY -> latest.plusWeeks(1);
             case MONTHLY -> latest.plusMonths(1);
@@ -259,22 +329,22 @@ public class CommitmentDetectionService {
     }
 
     private boolean isDuplicate(Long userId, GeminiFinding finding) {
-        BankAccount account = finding.candidate.transactions().get(0).getBankAccount();
-        String merchant = finding.candidate.transactions().get(0).getMerchant();
+        Transaction[] evidence = finding.candidate.transactions();
+        BankAccount account = evidence[0].getBankAccount();
+        String merchant = evidence[0].getMerchant();
         // DISMISSED included: a user who dismissed a merchant must not see
         // it re-detected on later runs. Manual commitment creation is
         // unaffected (it does not go through this path).
-        return detectionRepository.existsByBankAccountIdAndMerchantIgnoreCaseAndStatusIn(
-                account.getId(),
-                merchant,
-                List.of(
-                        CommitmentDetection.Status.PENDING_CONFIRMATION,
-                        CommitmentDetection.Status.CONFIRMED,
-                        CommitmentDetection.Status.DISMISSED));
+        CommitmentDetection.Status[] blockingStatuses = {
+                CommitmentDetection.Status.PENDING_CONFIRMATION,
+                CommitmentDetection.Status.CONFIRMED,
+                CommitmentDetection.Status.DISMISSED};
+        return detectionStore.existsByAccountAndMerchantWithStatus(
+                account.getId(), merchant, blockingStatuses);
     }
 
-    public List<CommitmentDetection> findPending(Long userId) {
-        return detectionRepository.findByBankAccountUserIdAndStatusOrderByLastDetectedPaymentDateDesc(
+    public CommitmentDetection[] findPending(Long userId) {
+        return detectionStore.findByUserAndStatusOrderByDateDesc(
                 userId, CommitmentDetection.Status.PENDING_CONFIRMATION);
     }
 

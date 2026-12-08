@@ -42,3 +42,9 @@ next-env.d.ts
 
 # Backend secrets
 backend/.env
+
+# Account fingerprint key (HMAC key for duplicate detection) — never commit
+backend/data/account-key.bin
+
+# backend runtime data (text-file persistence)
+/backend/data/

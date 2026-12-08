@@ -2,15 +2,15 @@ export function StatusBadge({ status }: { status: "connected" | "syncing" | "dis
   const config = {
     connected: {
       label: "Connected",
-      dotClass: "bg-[#1DB954]",
-      textClass: "text-[#0E6E3C]",
-      bgClass: "bg-[#1DB954]/10",
+      dotClass: "bg-[#0E9F6E]",
+      textClass: "text-[#0B7A57]",
+      bgClass: "bg-[#0E9F6E]/10",
     },
     syncing: {
       label: "Syncing",
-      dotClass: "bg-[#F5A623]",
-      textClass: "text-[#8A5A00]",
-      bgClass: "bg-[#F5A623]/10",
+      dotClass: "bg-[#D97706]",
+      textClass: "text-[#92400E]",
+      bgClass: "bg-[#D97706]/10",
     },
     disconnected: {
       label: "Not connected",

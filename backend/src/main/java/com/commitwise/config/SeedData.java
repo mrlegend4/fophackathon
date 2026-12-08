@@ -1,46 +1,51 @@
 package com.commitwise.config;
 
 import com.commitwise.bank.BankAccount;
-import com.commitwise.bank.BankAccountRepository;
+import com.commitwise.bank.BankAccountFileStore;
 import com.commitwise.transaction.Transaction;
-import com.commitwise.transaction.TransactionRepository;
+import com.commitwise.transaction.TransactionFileStore;
 import com.commitwise.user.AppUser;
+import com.commitwise.user.AppUserFileStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.List;
 
 /**
  * Seeds the demo user (id 1) with bank accounts and a transaction history
  * that contains realistic recurring commitments (Netflix, TNB, SPayLater,
  * loan) alongside discretionary spending (Foodpanda, Grab) so detection has
- * genuine evidence to work with.
+ * genuine evidence to work with. Seeding is skipped when the user store
+ * already has records, so saved data is never overwritten on restart.
  */
 @Configuration
 public class SeedData {
 
+    private static final Logger log = LoggerFactory.getLogger(SeedData.class);
+
     @Bean
     CommandLineRunner seed(
-            com.commitwise.user.AppUserRepository userRepository,
-            BankAccountRepository bankAccountRepository,
-            TransactionRepository transactionRepository) {
+            AppUserFileStore users,
+            BankAccountFileStore bankAccounts,
+            TransactionFileStore transactions) {
         return args -> {
-            if (userRepository.count() > 0) {
+            if (!users.isEmpty()) {
                 return;
             }
-            AppUser demo = userRepository.save(new AppUser("aisyah@example.com", "Aisyah Rahman"));
-            BankAccount maybank = bankAccountRepository.save(
+            AppUser demo = users.save(new AppUser("aisyah@example.com", "Aisyah Rahman"));
+            BankAccount maybank = bankAccounts.save(
                     new BankAccount(demo, "Maybank", "**** 1542", "Savings Account"));
-            BankAccount cimb = bankAccountRepository.save(
+            BankAccount cimb = bankAccounts.save(
                     new BankAccount(demo, "CIMB", "**** 8830", "Current Account"));
-            BankAccount gxbank = bankAccountRepository.save(
+            BankAccount gxbank = bankAccounts.save(
                     new BankAccount(demo, "GXBank", "**** 7201", "Main Account"));
 
             LocalDate today = LocalDate.now();
-            List<Transaction> transactions = List.of(
+            Transaction[] seeded = new Transaction[] {
                     // Recurring: Netflix via GXBank
                     tx(gxbank, "Netflix", "Subscriptions", "55.00", Transaction.Type.EXPENSE, today.minusDays(1)),
                     tx(gxbank, "Netflix", "Subscriptions", "55.00", Transaction.Type.EXPENSE, today.minusMonths(1).minusDays(1)),
@@ -69,8 +74,10 @@ public class SeedData {
                     // Salary (income, never a commitment)
                     tx(maybank, "Salary Credit", "Income", "4000.00", Transaction.Type.INCOME, today.minusDays(1)),
                     tx(maybank, "Salary Credit", "Income", "4000.00", Transaction.Type.INCOME, today.minusMonths(1).minusDays(1)),
-                    tx(maybank, "Salary Credit", "Income", "4000.00", Transaction.Type.INCOME, today.minusMonths(2).minusDays(1)));
-            transactionRepository.saveAll(transactions);
+                    tx(maybank, "Salary Credit", "Income", "4000.00", Transaction.Type.INCOME, today.minusMonths(2).minusDays(1)),
+            };
+            transactions.saveAll(seeded, seeded.length);
+            log.info("Seeded demo data: 1 user, 3 accounts, {} transactions", seeded.length);
         };
     }
 

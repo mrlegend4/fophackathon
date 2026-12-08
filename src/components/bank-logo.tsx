@@ -1,17 +1,11 @@
 import type { BankDefinition } from "@/features/banks/types";
+import { bankFromCatalogue } from "@/features/banks/data/bank-catalogue";
 
-const BANK_TILE: Record<
-  string,
-  { text: string; bg: string; fg: string }
-> = {
-  maybank: { text: "M", bg: "#FABD00", fg: "#0A2540" },
-  cimb: { text: "C", bg: "#ED1C24", fg: "#FFFFFF" },
-  gxbank: { text: "GX", bg: "#635BFF", fg: "#FFFFFF" },
-};
+// Bank tiles are resolved through the data-driven bank catalogue; banks
+// not present in the catalogue get the generic navy fallback with the
+// name's initials. No bank ever renders as another bank (an unknown name
+// never falls back to Maybank).
 
-// Bank tile keyed by bank id (string), used by My Banks (BankDefinition) and
-// by cross-feature lists (commitments, detected payments) that only carry the
-// bank name.
 export function BankTile({
   bankId,
   size = "md",
@@ -19,7 +13,9 @@ export function BankTile({
   bankId: string;
   size?: "md" | "lg";
 }) {
-  const tile = BANK_TILE[bankId] ?? { text: bankId[0].toUpperCase(), bg: "#0A2540", fg: "#FFFFFF" };
+  // The passed id may be a catalogue id or a raw bank name (cross-feature
+  // lists carry names); both resolve through the catalogue.
+  const bank = bankFromCatalogue(bankId);
   const dimensions =
     size === "lg"
       ? "h-12 w-12 text-lg rounded-lg"
@@ -28,25 +24,17 @@ export function BankTile({
     <div
       aria-hidden="true"
       className={`flex shrink-0 items-center justify-center font-bold ${dimensions}`}
-      style={{ backgroundColor: tile.bg, color: tile.fg }}
+      style={{ backgroundColor: bank.logoBg, color: bank.logoTextColor }}
     >
-      {tile.text}
+      {bank.logoText}
     </div>
   );
 }
 
+/** Resolves a bank name to its catalogue id (or a stable generic id for
+ *  unknown names). Used where only the name is known. */
 export function bankIdOf(bank: string): string {
-  switch (bank.toLowerCase()) {
-    case "maybank":
-      return "maybank";
-    case "cimb":
-    case "cimb bank":
-      return "cimb";
-    case "gxbank":
-      return "gxbank";
-    default:
-      return bank.toLowerCase();
-  }
+  return bankFromCatalogue(bank).id;
 }
 
 export function BankLogo({

@@ -1,13 +1,15 @@
 package com.commitwise.api;
 
 import com.commitwise.bank.BankAccount;
-import com.commitwise.bank.BankAccountRepository;
-import com.commitwise.detection.CommitmentDetectionRepository;
+import com.commitwise.bank.BankAccountFileStore;
+import com.commitwise.commitment.CommitmentFileStore;
+import com.commitwise.detection.CommitmentDetection;
+import com.commitwise.detection.CommitmentDetectionFileStore;
 import com.commitwise.detection.gemini.GeminiClient;
 import com.commitwise.transaction.Transaction;
-import com.commitwise.transaction.TransactionRepository;
+import com.commitwise.transaction.TransactionFileStore;
 import com.commitwise.user.AppUser;
-import com.commitwise.user.AppUserRepository;
+import com.commitwise.user.AppUserFileStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -18,13 +20,14 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
-import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -35,11 +38,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * HTTP-level workflow test with a mocked GeminiClient: run detection,
  * list pending, confirm, list active commitments, and the auth/ownership/
- * state-conflict error paths. No real Gemini API calls are made.
+ * state-conflict error paths. No real Gemini API calls are made. Each
+ * test class instance gets an isolated data directory; the tests also
+ * restart the store layer over the same files to prove persistence.
  */
-@SpringBootTest
+@SpringBootTest(properties = {
+        "commitwise.data-dir=target/api-test-data",
+        "seed.data.skip=false"
+})
 @AutoConfigureMockMvc
-@Transactional
 class CommitmentWorkflowApiTest {
 
     @TestConfiguration
@@ -60,16 +67,16 @@ class CommitmentWorkflowApiTest {
     private GeminiClient gemini;
 
     @Autowired
-    private AppUserRepository userRepository;
+    private AppUserFileStore users;
 
     @Autowired
-    private BankAccountRepository bankAccountRepository;
+    private BankAccountFileStore bankAccounts;
 
     @Autowired
-    private TransactionRepository transactionRepository;
+    private TransactionFileStore transactions;
 
     @Autowired
-    private CommitmentDetectionRepository detectionRepository;
+    private CommitmentDetectionFileStore detections;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -78,42 +85,47 @@ class CommitmentWorkflowApiTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        // Reset any thenThrow/thenReturn stubbing left by a previous test so
-        // re-stubbing never invokes the previous stub.
         Mockito.reset(gemini);
         when(gemini.generateJson(anyString(), anyString()))
                 .thenReturn("{\"findings\":[]}");
 
-        AppUser owner = userRepository.save(new AppUser("owner@example.com", "Owner"));
-        AppUser stranger = userRepository.save(new AppUser("stranger@example.com", "Stranger"));
+        // Fresh isolated data dir for each test method: stop data from one
+        // test leaking into another (the store loads at construction time).
+        // The dir matches the Spring property set for this JVM run; the
+        // delete+recreate still isolates methods within the class.
+        Path dataDir = Path.of("target/api-test-data");
+        deleteRecursively(dataDir);
+        Files.createDirectories(dataDir);
+
+        AppUser owner = users.save(new AppUser("owner@example.com", "Owner"));
+        AppUser stranger = users.save(new AppUser("stranger@example.com", "Stranger"));
         strangerUserId = stranger.getId();
-        BankAccount account = bankAccountRepository.save(
+        BankAccount account = bankAccounts.save(
                 new BankAccount(owner, "Maybank", "**** 1111", "Savings"));
         ownerUserId = owner.getId();
 
         LocalDate today = LocalDate.now();
-        List<Long> transactionIds = List.of(
-                transactionRepository.save(new Transaction(account, "Netflix", "Subscriptions",
+        transactions.saveAll(new Transaction[] {
+                new Transaction(account, "Netflix", "Subscriptions",
                         new BigDecimal("55.00"), Transaction.Type.EXPENSE,
-                        today.minusDays(2))),
-                transactionRepository.save(new Transaction(account, "Netflix", "Subscriptions",
+                        today.minusDays(2)),
+                new Transaction(account, "Netflix", "Subscriptions",
                         new BigDecimal("55.00"), Transaction.Type.EXPENSE,
-                        today.minusMonths(1).minusDays(2))),
-                transactionRepository.save(new Transaction(account, "Netflix", "Subscriptions",
+                        today.minusMonths(1).minusDays(2)),
+                new Transaction(account, "Netflix", "Subscriptions",
                         new BigDecimal("55.00"), Transaction.Type.EXPENSE,
-                        today.minusMonths(2).minusDays(2))))
-                .stream().map(Transaction::getId).toList();
+                        today.minusMonths(2).minusDays(2))
+        }, 3);
 
-        String geminiResponse = objectMapper.writeValueAsString(java.util.Map.of(
-                "findings", List.of(java.util.Map.of(
-                        "merchant", "Netflix",
-                        "is_commitment", true,
-                        "category", "SUBSCRIPTIONS",
-                        "amount", 55.0,
-                        "frequency", "MONTHLY",
-                        "confidence", 95,
-                        "explanation", "Three identical monthly payments.",
-                        "transaction_ids", transactionIds))));
+        long id1 = transactions.count() - 2;
+        long id2 = transactions.count() - 1;
+        long id3 = transactions.count();
+        String geminiResponse = """
+                {"findings": [{"merchant": "Netflix", "is_commitment": true,
+                "category": "SUBSCRIPTIONS", "amount": 55.0, "frequency": "MONTHLY",
+                "confidence": 95, "explanation": "Three identical monthly payments.",
+                "transaction_ids": [%d, %d, %d]}]}
+                """.formatted(id1, id2, id3);
         when(gemini.generateJson(anyString(), anyString())).thenReturn(geminiResponse);
     }
 
@@ -165,6 +177,32 @@ class CommitmentWorkflowApiTest {
     }
 
     @Test
+    void confirmedDataSurvivesAStoreRestart() throws Exception {
+        String runJson = mockMvc.perform(post("/api/commitment-detections/run")
+                        .header(USER_HEADER, ownerUserId))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long detectionId = objectMapper.readTree(runJson)
+                .path("created").get(0).path("id").asLong();
+        mockMvc.perform(post("/api/commitments/{id}/confirm", detectionId)
+                        .header(USER_HEADER, ownerUserId))
+                .andExpect(status().isCreated());
+
+        // Simulated restart: brand-new stores over the same text files.
+        Path dataDir = Path.of("target/api-test-data");
+        AppUserFileStore users2 = new AppUserFileStore(dataDir.toString());
+        BankAccountFileStore accounts2 = new BankAccountFileStore(dataDir.toString(), users2);
+        CommitmentDetectionFileStore detections2 =
+                new CommitmentDetectionFileStore(dataDir.toString(), accounts2);
+        CommitmentFileStore commitments2 =
+                new CommitmentFileStore(dataDir.toString(), users2, detections2);
+
+        assertThat(commitments2.findByUserIdOrderByNextDueDateAsc(ownerUserId)).hasSize(1);
+        assertThat(detections2.findById(detectionId).getStatus())
+                .isEqualTo(CommitmentDetection.Status.CONFIRMED);
+    }
+
+    @Test
     void missingUserHeaderIsRejected() throws Exception {
         mockMvc.perform(post("/api/commitment-detections/run"))
                 .andExpect(status().isUnauthorized());
@@ -182,7 +220,9 @@ class CommitmentWorkflowApiTest {
                         .header(USER_HEADER, ownerUserId))
                 .andExpect(status().isCreated());
 
-        long detectionId = detectionRepository.findAll().get(0).getId();
+        CommitmentDetection[] all = detections.findByUserAndStatusOrderByDateDesc(
+                ownerUserId, CommitmentDetection.Status.PENDING_CONFIRMATION);
+        long detectionId = all[0].getId();
 
         // 404, not 403: foreign detection IDs are not revealed.
         mockMvc.perform(post("/api/commitments/{id}/confirm", detectionId)
@@ -200,7 +240,8 @@ class CommitmentWorkflowApiTest {
         mockMvc.perform(post("/api/commitment-detections/run")
                         .header(USER_HEADER, ownerUserId))
                 .andExpect(status().isCreated());
-        long detectionId = detectionRepository.findAll().get(0).getId();
+        long detectionId = detections.findByUserAndStatusOrderByDateDesc(
+                ownerUserId, CommitmentDetection.Status.PENDING_CONFIRMATION)[0].getId();
 
         mockMvc.perform(post("/api/commitments/{id}/confirm", detectionId)
                         .header(USER_HEADER, ownerUserId))
@@ -216,7 +257,8 @@ class CommitmentWorkflowApiTest {
         mockMvc.perform(post("/api/commitment-detections/run")
                         .header(USER_HEADER, ownerUserId))
                 .andExpect(status().isCreated());
-        long detectionId = detectionRepository.findAll().get(0).getId();
+        long detectionId = detections.findByUserAndStatusOrderByDateDesc(
+                ownerUserId, CommitmentDetection.Status.PENDING_CONFIRMATION)[0].getId();
 
         mockMvc.perform(post("/api/commitments/{id}/dismiss", detectionId)
                         .header(USER_HEADER, ownerUserId))
@@ -235,7 +277,8 @@ class CommitmentWorkflowApiTest {
         mockMvc.perform(post("/api/commitment-detections/run")
                         .header(USER_HEADER, ownerUserId))
                 .andExpect(status().isCreated());
-        long detectionId = detectionRepository.findAll().get(0).getId();
+        long detectionId = detections.findByUserAndStatusOrderByDateDesc(
+                ownerUserId, CommitmentDetection.Status.PENDING_CONFIRMATION)[0].getId();
 
         mockMvc.perform(post("/api/commitments/{id}/dismiss", detectionId)
                         .header(USER_HEADER, ownerUserId))
@@ -266,5 +309,21 @@ class CommitmentWorkflowApiTest {
                         .header(USER_HEADER, ownerUserId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    private static void deleteRecursively(Path dir) throws Exception {
+        if (!Files.exists(dir)) {
+            return;
+        }
+        try (var stream = Files.walk(dir)) {
+            stream.sorted(java.util.Comparator.reverseOrder())
+                    .forEach(p -> {
+                        try {
+                            Files.delete(p);
+                        } catch (Exception ignored) {
+                            // best effort; isolated test directory
+                        }
+                    });
+        }
     }
 }

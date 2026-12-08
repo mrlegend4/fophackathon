@@ -4,10 +4,11 @@ import { useEffect, useRef } from "react";
 import type { Commitment } from "../data/mock-commitments";
 import { getHistoryFor } from "../data/mock-commitments";
 import { formatRm, formatTransactionDate } from "@/lib/format";
+import { isoDateToLocalDate } from "../data/mock-commitments";
 import { BankTile, bankIdOf } from "@/components/bank-logo";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/button";
-import { X, BadgeCheck } from "lucide-react";
+import { XIcon, BadgeCheckIcon } from "@/components/icons";
 
 export function CommitmentDetailModal({
   commitment,
@@ -29,8 +30,15 @@ export function CommitmentDetailModal({
   const history = getHistoryFor(commitment.id);
   // Due-date arithmetic runs in the click handler's render (client-only
   // interaction), never during prerender: the modal only opens on click.
-  const nextDue = new Date();
-  nextDue.setDate(nextDue.getDate() + commitment.dueInDays);
+  // The backend's ISO nextDueDate is authoritative when present; the
+  // relative day count only serves mock fixtures without a schedule.
+  let nextDue: Date;
+  if (commitment.nextDueDate !== null) {
+    nextDue = isoDateToLocalDate(commitment.nextDueDate);
+  } else {
+    nextDue = new Date();
+    nextDue.setDate(nextDue.getDate() + commitment.dueInDays);
+  }
   const nextDueLabel = new Intl.DateTimeFormat("en-MY", {
     day: "numeric",
     month: "short",
@@ -61,7 +69,7 @@ export function CommitmentDetailModal({
           aria-label="Close commitment details"
           className="flex h-9 w-9 items-center justify-center rounded-md text-muted transition-colors hover:bg-faint hover:text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
         >
-          <X size={18} strokeWidth={2} />
+          <XIcon size={18} />
         </button>
       </div>
 
@@ -101,7 +109,7 @@ export function CommitmentDetailModal({
                 Source
               </dt>
               <dd className="mt-1 flex items-center gap-1.5 text-sm text-navy">
-                <BadgeCheck size={14} strokeWidth={2} className="text-indigo" />
+                <BadgeCheckIcon size={14} className="text-indigo" />
                 Confirmed from auto-detection
               </dd>
             </div>

@@ -1,33 +1,29 @@
 package com.commitwise.user;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-
-@Entity
-@Table(name = "app_users")
+/**
+ * Application user. Storage is a plain array inside AppUserFileStore;
+ * identity is an id assigned by the store when the record is created.
+ */
 public class AppUser {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-
-    private String email;
-
-    private String displayName;
-
-    protected AppUser() {
-    }
+    private final String email;
+    private final String displayName;
 
     public AppUser(String email, String displayName) {
+        if (email == null || email.isBlank()) {
+            throw new InvalidUserException("email must not be blank");
+        }
         this.email = email;
-        this.displayName = displayName;
+        this.displayName = displayName == null ? "" : displayName;
     }
 
     public Long getId() {
         return id;
+    }
+
+    public void assignId(Long id) {
+        this.id = id;
     }
 
     public String getEmail() {

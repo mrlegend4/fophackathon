@@ -6,8 +6,8 @@ import { urgencyOf } from "../data/mock-commitments";
 import { formatRm } from "@/lib/format";
 
 const DUE_STYLES = {
-  urgent: "bg-[#CD3D64] text-white",
-  soon: "bg-[#D97706] text-white",
+  urgent: "bg-[#CD3D64]/10 text-[#CD3D64]",
+  soon: "bg-[#D97706]/10 text-[#92400E]",
   later: "bg-faint text-[#425466]",
 } as const;
 
