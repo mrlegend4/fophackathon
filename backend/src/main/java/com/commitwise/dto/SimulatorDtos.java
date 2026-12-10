@@ -159,10 +159,10 @@ public final class SimulatorDtos {
             int transactionsDeleted,
             int bankAccountsDeleted,
             boolean settingsDeleted,
-            boolean reinitialized,
-            String rebuildStage,
+            boolean simulatorEmpty,
             String message) {
 
+        /** Deletion-only reset outcome: the simulator is now empty. */
         public static ResetDto from(ResetResult r) {
             return new ResetDto(
                     r.salaryDetectionsDeleted(),
@@ -171,39 +171,12 @@ public final class SimulatorDtos {
                     r.transactionsDeleted(),
                     r.bankAccountsDeleted(),
                     r.settingsDeleted(),
-                    false, null,
-                    "Simulator data cleared. The simulator user is kept; "
-                    + "other users' records were not touched.");
-        }
-
-        /** Full reset-with-rebuild outcome: the default dataset is
-         *  recreated after the clear. */
-        public static ResetDto from(ResetResult r,
-                                    com.commitwise.admin.ScenarioPresetService.PresetResult rebuilt) {
-            boolean ok = rebuilt.success();
-            String stage = rebuilt.failedStage();
-            String message = ok
-                    ? "Simulator data cleared and the default dataset was "
-                    + "rebuilt (" + rebuilt.accountsCreated() + " accounts, "
-                    + rebuilt.transactionsCreated() + " transactions, "
-                    + rebuilt.salaryRecordsConfirmed() + " confirmed salary records, "
-                    + rebuilt.commitmentRecordsConfirmed() + " commitments). "
-                    + "The simulator user is kept; other users' records "
-                    + "were not touched."
-                    : "Simulator data cleared, but rebuilding the default "
-                    + "dataset failed at stage '" + stage + "'. "
-                    + "Re-run the reset to retry the rebuild. Other users' "
-                    + "records were not touched.";
-            return new ResetDto(
-                    r.salaryDetectionsDeleted(),
-                    r.commitmentDetectionsDeleted(),
-                    r.commitmentsDeleted(),
-                    r.transactionsDeleted(),
-                    r.bankAccountsDeleted(),
-                    r.settingsDeleted(),
-                    ok,
-                    stage,
-                    message);
+                    true,
+                    "Simulator data completely cleared. The simulator is now "
+                    + "empty — no preset was applied. The simulator user is "
+                    + "kept; other users' records were not touched. Apply a "
+                    + "scenario preset from the Admin panel to restore demo "
+                    + "data.");
         }
     }
 

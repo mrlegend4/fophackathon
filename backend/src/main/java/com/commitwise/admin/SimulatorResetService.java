@@ -38,7 +38,6 @@ public class SimulatorResetService {
     private final TransactionFileStore transactions;
     private final BankAccountFileStore bankAccounts;
     private final UserSettingsFileStore settings;
-    private final ScenarioPresetService presetService;
     private final SimulatorInitMarker marker;
 
     public SimulatorResetService(
@@ -50,7 +49,6 @@ public class SimulatorResetService {
             TransactionFileStore transactions,
             BankAccountFileStore bankAccounts,
             UserSettingsFileStore settings,
-            @org.springframework.context.annotation.Lazy ScenarioPresetService presetService,
             SimulatorInitMarker marker) {
         this.simulatorUser = simulatorUser;
         this.simulatorLock = simulatorLock;
@@ -60,7 +58,6 @@ public class SimulatorResetService {
         this.transactions = transactions;
         this.bankAccounts = bankAccounts;
         this.settings = settings;
-        this.presetService = presetService;
         this.marker = marker;
     }
 
@@ -86,9 +83,10 @@ public class SimulatorResetService {
 
     /**
      * Reset body WITHOUT acquiring the simulator lock: the caller must
-     * already hold it (ScenarioPresetService applies reset-then-build
-     * as one serialized operation). The public reset() keeps its own
-     * locking for direct API calls; behaviour is identical.
+     * already hold it (SimulatorAutoInitService recovery and the admin
+     * reset compose deletion with other steps as one serialized
+     * operation). The public reset paths keep their own locking;
+     * behaviour is identical.
      */
     ResetResult resetInternal() {
         Long simUserId = simulatorUser.requireSimulatorUserId();
@@ -142,32 +140,36 @@ public class SimulatorResetService {
     }
 
     /**
-     * Resets and then rebuilds the default simulator dataset in one
-     * serialized operation (reset-then-apply, exactly the preset
-     * pipeline's composition): after a successful call the Simulator
-     * User holds the same complete predefined dataset as a fresh
-     * deployment, and the initialization marker is set to COMPLETE so
-     * the next startup skips auto-init. The reset stage failures keep
-     * the honest model above; a rebuild stage failure surfaces the
-     * preset's stage report and leaves the previous marker state — an
-     * explicit re-run completes recovery.
+     * Deletion-only admin reset: clears the simulator user's records
+     * under the simulator lock and — only after every deletion stage
+     * succeeded — persists the EMPTY initialization marker so
+     * auto-init will never rebuild data over the deliberately emptied
+     * simulator. No preset is applied; the simulator stays empty until
+     * an administrator explicitly applies a scenario. The marker write
+     * failure is honest: the reset result is reported as failed even
+     * though the deletions happened (re-running the reset re-clears and
+     * re-writes the marker).
      */
-    public ResetAndRebuildResult resetAndRebuild() {
+    public ResetResult resetAndMarkEmpty() {
         return simulatorLock.withLock(() -> {
             ResetResult cleared = resetInternal();
-            ScenarioPresetService.PresetResult rebuilt =
-                    presetService.applyInternal(SimulatorAutoInitService.DEFAULT_PRESET);
-            if (rebuilt.success()) {
-                marker.writeComplete();
+            try {
+                marker.writeEmpty();
+            } catch (RuntimeException e) {
+                log.error("Simulator reset for the simulator user cleared the "
+                        + "records but writing the EMPTY marker failed: {}",
+                        e.getMessage());
+                throw new FileStorageException(
+                        "Simulator reset cleared the records but could not "
+                        + "persist the empty-state marker. Re-run the reset to "
+                        + "retry; other users' records were not touched.",
+                        "simulator-init-marker", e);
             }
-            return new ResetAndRebuildResult(cleared, rebuilt);
+            log.info("Simulator reset completed: the simulator dataset is "
+                    + "intentionally empty (marker EMPTY v{})",
+                    SimulatorInitMarker.DATASET_VERSION);
+            return cleared;
         });
-    }
-
-    /** Combined outcome for the admin reset-with-rebuild endpoint. */
-    public record ResetAndRebuildResult(
-            ResetResult cleared,
-            ScenarioPresetService.PresetResult rebuilt) {
     }
 
     /**

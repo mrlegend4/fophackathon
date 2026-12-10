@@ -314,9 +314,9 @@ export function createSimulatorTransaction(
 
 // --- Reset simulator contract (Java: SimulatorDtos.ResetDto) ---
 
-/** Per-stage deletion counts from a successful reset, plus the
- *  rebuild outcome: the backend recreates the default simulator
- *  dataset after clearing (reinitialized=true, rebuildStage=null). */
+/** Per-stage deletion counts from a successful reset. The reset is
+ *  deletion-only: no preset is applied and the simulator is left
+ *  empty (simulatorEmpty=true). */
 export interface ResetResult {
   salaryDetectionsDeleted: number;
   commitmentDetectionsDeleted: number;
@@ -324,17 +324,17 @@ export interface ResetResult {
   transactionsDeleted: number;
   bankAccountsDeleted: number;
   settingsDeleted: boolean;
-  /** True when the default dataset was rebuilt after the clear. */
-  reinitialized: boolean;
-  /** Failed rebuild stage, or null on success. */
-  rebuildStage: string | null;
+  /** True when the simulator is confirmed empty after the clear. */
+  simulatorEmpty: boolean;
   message: string;
 }
 
 /**
- * Resets the Simulator User's financial data (admin-key guarded; the
- * backend resolves the target user server-side). HTTP 200 returns the
- * per-stage counts. A stage failure surfaces as an error response
+ * Clears the Simulator User's financial data completely (admin-key
+ * guarded; the backend resolves the target user server-side). No
+ * preset is applied — the simulator stays empty until an
+ * administrator applies a scenario. HTTP 200 returns the per-stage
+ * deletion counts. A stage failure surfaces as an error response
  * naming the failed stage — the backend honestly reports that earlier
  * stages may already have been cleared (no atomic rollback exists).
  */

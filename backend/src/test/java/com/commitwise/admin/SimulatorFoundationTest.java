@@ -4,11 +4,9 @@ import com.commitwise.bank.BankAccount;
 import com.commitwise.bank.BankAccountFileStore;
 import com.commitwise.bank.BankAccountService;
 import com.commitwise.commitment.CommitmentFileStore;
-import com.commitwise.commitment.CommitmentService;
 import com.commitwise.detection.CommitmentDetectionFileStore;
 import com.commitwise.exception.AdminNotAuthorizedException;
 import com.commitwise.salary.SalaryDetectionFileStore;
-import com.commitwise.salary.SalaryDetectionService;
 import com.commitwise.settings.UserSettings;
 import com.commitwise.settings.UserSettingsFileStore;
 import com.commitwise.transaction.Transaction;
@@ -71,24 +69,12 @@ class SimulatorFoundationTest {
         simulatorUser = new SimulatorUserService(users);
         transactionService = new TransactionService(
                 transactions, bankAccounts, simulatorUser, simulatorLock);
-        // Reset needs the preset service for reset-and-rebuild; construct
-        // both with the two-phase wiring the production context uses.
-        SalaryDetectionService salaryServiceForReset = new SalaryDetectionService(
-                bankAccounts, transactions, salaryDetections,
-                new com.commitwise.salary.IncomeAnalysisService(), null,
-                new tools.jackson.databind.ObjectMapper());
-        CommitmentService commitmentServiceForReset =
-                new CommitmentService(commitmentDetections, commitments);
-        SimulatorInitMarker markerForReset = new SimulatorInitMarker(tempDir.toString());
-        ScenarioPresetService presetServiceForReset = new ScenarioPresetService(
-                simulatorUser, simulatorLock, null, bankAccountService,
-                transactionService, salaryServiceForReset, salaryDetections,
-                commitmentServiceForReset, commitmentDetections, settings,
-                java.time.Clock.systemDefaultZone());
+        // Reset is deletion-only (no preset dependency); the marker
+        // records the deliberate empty state.
         resetService = new SimulatorResetService(
                 simulatorUser, simulatorLock, salaryDetections, commitmentDetections,
                 commitments, transactions, bankAccounts, settings,
-                presetServiceForReset, markerForReset);
+                new SimulatorInitMarker(tempDir.toString()));
     }
 
     // ---- Simulator user resolution ----

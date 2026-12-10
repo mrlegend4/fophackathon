@@ -6,8 +6,9 @@ import { resetSimulator, AdminApiError, type ResetResult } from "../lib/admin-ap
 
 // Reset Simulator: clears ALL financial records belonging to the
 // dedicated Simulator User (the user identity itself is preserved — the
-// backend resolves it server-side). Destructive and irreversible, so
-// the confirmation dialog requires typing RESET SIMULATOR exactly; the
+// backend resolves it server-side) and leaves the simulator EMPTY —
+// no preset is applied. Destructive and irreversible, so the
+// confirmation dialog requires typing RESET SIMULATOR exactly; the
 // backend request fires only after that explicit confirmation. Partial
 // failures are reported honestly: the backend offers no cross-file
 // atomicity, and a stage failure means earlier stages may already be
@@ -124,13 +125,14 @@ export function ResetSimulator({
         Reset Simulator
       </h2>
       <p className="mt-1 text-xs leading-5 text-muted">
-        Permanently clears ALL simulator financial data, then rebuilds
-        the default simulator dataset: bank accounts, transactions,
+        Permanently clears ALL simulator financial data: bank accounts
+        (connected, disconnected and archived), transactions,
         commitments, commitment detections, salary detections and user
-        settings. The Simulator User identity is preserved and the
+        settings. The simulator is left EMPTY — no default scenario is
+        restored. The Simulator User identity is preserved and the
         original Demo User&apos;s data is never affected. The cleared
-        data cannot be recovered; the rebuild restores only the
-        predefined default scenario.
+        data cannot be recovered; apply a scenario preset separately to
+        restore demo data.
       </p>
 
       {/* Outcome banners */}
@@ -139,7 +141,7 @@ export function ResetSimulator({
           role="status"
           className="mt-3 rounded-lg border border-[#0E9F6E]/30 bg-[#0E9F6E]/5 px-4 py-3 text-sm text-[#0B7A57]"
         >
-          <p className="font-semibold">Simulator reset completed.</p>
+          <p className="font-semibold">Simulator data completely cleared.</p>
           <ul className="mt-1.5 text-xs leading-5">
             <li>{outcome.result.salaryDetectionsDeleted} salary detections cleared</li>
             <li>{outcome.result.commitmentDetectionsDeleted} commitment detections cleared</li>
@@ -151,9 +153,9 @@ export function ResetSimulator({
             </li>
           </ul>
           <p className="mt-1.5 text-xs">
-            {outcome.result.reinitialized
-              ? "Default dataset rebuilt — accounts, transactions, income and commitments are consistent again."
-              : "Dataset not rebuilt (backend version without rebuild)."}
+            {outcome.result.simulatorEmpty
+              ? "The simulator is now empty — no preset was applied. Apply a scenario preset to restore demo data."
+              : "The simulator could not be confirmed empty; re-run the reset."}
           </p>
           <p className="mt-1 text-xs">
             Simulator User preserved · Demo data unaffected.
@@ -210,7 +212,8 @@ export function ResetSimulator({
           className="mt-4 rounded-lg border border-[#CD3D64]/30 bg-faint px-4 py-4"
         >
           <p className="text-sm font-semibold text-[#CD3D64]">
-            This permanently clears simulator financial data.
+            This permanently clears simulator financial data and leaves
+            the simulator empty.
           </p>
           <ul className="mt-2 list-inside list-disc text-xs leading-5 text-[#425466]">
             <li>All simulator bank accounts will be removed.</li>
@@ -218,6 +221,7 @@ export function ResetSimulator({
             <li>Simulator commitments and commitment detections will be deleted.</li>
             <li>Simulator salary detections will be deleted.</li>
             <li>Simulator user settings will be cleared.</li>
+            <li>No default scenario is restored — the simulator stays empty.</li>
             <li>The Simulator User identity remains.</li>
             <li>Demo User data is not affected.</li>
             <li>This operation cannot be undone.</li>

@@ -97,16 +97,13 @@ class ScenarioPresetServiceTest {
         marker = new SimulatorInitMarker(tempDir.toString());
         resetService = new SimulatorResetService(
                 simulatorUser, simulatorLock, salaryStore, commitmentDetections,
-                commitments, transactions, bankAccounts, settings, null, marker);
-        // Re-wire: the preset service needs the reset service, and the
-        // reset service needs the preset service for reset-and-rebuild.
+                commitments, transactions, bankAccounts, settings, marker);
+        // The preset service applies reset-then-build as one serialized
+        // operation; the reset service no longer references it.
         presetService = new ScenarioPresetService(
                 simulatorUser, simulatorLock, resetService, bankAccountService,
                 transactionService, salaryService, salaryStore, commitmentService,
                 commitmentDetections, settings, FIXED_CLOCK);
-        resetService = new SimulatorResetService(
-                simulatorUser, simulatorLock, salaryStore, commitmentDetections,
-                commitments, transactions, bankAccounts, settings, presetService, marker);
     }
 
     // ---- All five presets ----

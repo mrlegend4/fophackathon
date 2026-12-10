@@ -33,6 +33,9 @@ import java.time.LocalDate;
  *   <li><b>B Completed</b> - marker COMPLETE at the current version:
  *       skip; user changes since initialization are never
  *       overwritten.</li>
+ *   <li><b>B-empty Deliberately empty</b> - marker EMPTY: an
+ *       administrator cleared the simulator via Reset Simulator; skip
+ *       and leave it empty. Distinct from a fresh installation.</li>
  *   <li><b>C Interrupted</b> - marker IN_PROGRESS or corrupt, or a
  *       different dataset version: reset the SIMULATOR user's records
  *       and rebuild the canonical dataset, then validate and mark
@@ -138,6 +141,17 @@ public class SimulatorAutoInitService {
                 return new InitOutcome("COMPLETED", "marker complete", false);
             }
 
+            // State B-empty: an administrator deliberately cleared the
+            // simulator and it must STAY empty. Distinct from a fresh
+            // installation (which has no marker at all).
+            if (current != null
+                    && SimulatorInitMarker.STATE_EMPTY.equals(current.state())) {
+                log.info("Simulator dataset marker EMPTY (v{}); the simulator "
+                        + "was deliberately cleared by an administrator — "
+                        + "leaving it empty", current.version());
+                return new InitOutcome("EMPTY", "marker empty", false);
+            }
+
             // State C: interrupted (IN_PROGRESS, corrupt) or a different
             // dataset version - recover by rebuilding the canonical set.
             if (current != null) {
@@ -148,7 +162,7 @@ public class SimulatorAutoInitService {
                             ? "marker version " + current.version()
                                 + " predates dataset version "
                                 + SimulatorInitMarker.DATASET_VERSION
-                            : "marker unreadable";
+                            : "marker state unrecognized as complete or empty";
                 log.info("Simulator initialization recovery for user {}: {}",
                         simUserId, reason);
                 return recover(simUserId, reason);

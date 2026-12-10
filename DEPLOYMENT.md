@@ -84,6 +84,7 @@ the initialization marker, then does exactly one of the following:
 | Situation at startup | Behavior |
 |---|---|
 | Files and `COMPLETE` marker remain (e.g. plain restart) | Simulator data is preserved as-is — user changes are never overwritten |
+| `EMPTY` marker (admin Reset cleared the simulator) | Stays empty — auto-init is suppressed until an admin applies a scenario |
 | Empty filesystem (after spin-down/redeploy) | Task 2.1 auto-init rebuilds the default `HEALTHY_FINANCES` dataset and marks `COMPLETE` |
 | Interrupted initialization (marker `IN_PROGRESS`) | Recovery resets the simulator user's records and rebuilds the default preset |
 | Legacy partial data with no marker | Data is preserved untouched (reason logged); Admin Reset Simulator is the recommended recovery |
@@ -91,23 +92,27 @@ the initialization marker, then does exactly one of the following:
 - The **Demo User** (`SeedData`) additionally reseeds itself whenever
   the user store is empty.
 - Marker details: `simulator-init.txt` in the data directory; states
-  `IN_PROGRESS <v>` / `COMPLETE <v>` (version 1 = the
+  `IN_PROGRESS <v>` / `COMPLETE <v>` / `EMPTY <v>` (version 1 = the
   `HEALTHY_FINANCES` dataset shape); corrupt content is treated as
   IN_PROGRESS (safe recovery); marker writes are atomic (the same
   temp-file + move mechanism as every data file). `COMPLETE` is only
   written after the dataset is built **and** validated end-to-end
-  (including a real Safe to Spend calculation). A failed build or
+  (including a real Safe to Spend calculation); `EMPTY` is only
+  written after a full successful deletion. A failed build or
   recovery leaves `IN_PROGRESS`, so the next boot retries.
 - A frontend page refresh never triggers any of this — it is a one-time
   startup event.
-- **Admin Reset Simulator** clears the simulator user's data, rebuilds
-  the same default dataset, and re-establishes the `COMPLETE` marker,
-  so a reset restores a consistent demo, not an empty one. The Demo
-  User and all other users are never touched. All five scenario
-  presets remain available from the Admin panel (Healthy / Low Balance
-  / Multiple Income / Commitment Pressure / Clustered Repayment); after
-  applying a different preset manually, the next restart adopts it via
-  validation (marker already COMPLETE from the reset).
+- **Admin Reset Simulator** clears ALL of the simulator user's
+  financial data — accounts (connected, disconnected and archived),
+  transactions, commitments, detections and settings — and **leaves
+  the simulator empty**. No preset is applied automatically; applying
+  a scenario remains a separate explicit admin action. The reset
+  persists an `EMPTY` initialization marker (only after every deletion
+  stage succeeded), so restarts and auto-init keep the simulator empty
+  until an administrator applies a scenario. The Demo User and all
+  other users are never touched. All five scenario presets remain
+  available from the Admin panel (Healthy / Low Balance / Multiple
+  Income / Commitment Pressure / Clustered Repayment).
 
 ## Local development (unchanged)
 

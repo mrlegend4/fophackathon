@@ -97,15 +97,11 @@ class SimulatorAutoInitServiceTest {
                 bankAccounts, commitments, salaryService, settings, FIXED_CLOCK);
         resetService = new SimulatorResetService(
                 simulatorUser, simulatorLock, salaryDetections, commitmentDetections,
-                commitments, transactions, bankAccounts, settings, null, marker);
+                commitments, transactions, bankAccounts, settings, marker);
         presetService = new ScenarioPresetService(
                 simulatorUser, simulatorLock, resetService, bankAccountService,
                 transactionService, salaryService, salaryDetections, commitmentService,
                 commitmentDetections, settings, FIXED_CLOCK);
-        // Production two-phase wiring (reset <-> preset), then the service.
-        resetService = new SimulatorResetService(
-                simulatorUser, simulatorLock, salaryDetections, commitmentDetections,
-                commitments, transactions, bankAccounts, settings, presetService, marker);
         autoInit = new SimulatorAutoInitService(
                 simulatorUser, simulatorLock, presetService, resetService, marker,
                 users, bankAccounts, transactions, salaryDetections, commitments,
@@ -296,24 +292,63 @@ class SimulatorAutoInitServiceTest {
         // store only writes it when absent.
     }
 
-    // --- 11. Admin reset still works and re-establishes COMPLETE ---
+    // --- 11. Admin reset deletes everything and leaves EMPTY ---
 
     @Test
-    void adminResetRebuildsAndMarksComplete() {
+    void adminResetDeletesAllRecordsAndMarksEmpty() {
         autoInit.initialize();
         Long simId = simulatorUser.requireSimulatorUserId();
-        SimulatorResetService.ResetAndRebuildResult result = resetService.resetAndRebuild();
-        assertThat(result.rebuilt().success()).isTrue();
-        assertThat(marker.read().state()).isEqualTo(SimulatorInitMarker.STATE_COMPLETE);
-        assertThat(bankAccounts.findByUserId(simId)).hasSize(2);
-        // After the admin reset, a restart skips (State B).
-        assertThat(autoInit.initialize().state()).isEqualTo("COMPLETED");
+        SimulatorResetService.ResetResult result = resetService.resetAndMarkEmpty();
+        // Accurate deletion counts of the default dataset.
+        assertThat(result.salaryDetectionsDeleted()).isEqualTo(1);
+        assertThat(result.commitmentDetectionsDeleted()).isEqualTo(3);
+        assertThat(result.commitmentsDeleted()).isEqualTo(3);
+        assertThat(result.transactionsDeleted()).isEqualTo(5);
+        assertThat(result.bankAccountsDeleted()).isEqualTo(2);
+        assertThat(result.settingsDeleted()).isTrue();
+        // The simulator is empty — no preset applied.
+        assertThat(bankAccounts.findByUserIdIncludingArchived(simId)).hasSize(0);
+        assertThat(transactions.findByUserIdOrderByDateDesc(simId)).hasSize(0);
+        assertThat(commitments.findByUserIdOrderByNextDueDateAsc(simId)).hasSize(0);
+        assertThat(salaryDetections
+                .findByUserAndStatusOrderByDateDesc(simId, SalaryDetection.Status.CONFIRMED))
+                .hasSize(0);
+        assertThat(settings.findByUserId(simId)).isNull();
+        // Marker says EMPTY, not deleted.
+        assertThat(marker.read().state()).isEqualTo(SimulatorInitMarker.STATE_EMPTY);
+        // The simulator user identity survives.
+        assertThat(users.findById(simId)).isNotNull();
+    }
+
+    @Test
+    void emptyMarkerSurvivesRestartWithoutAutoInit() {
+        autoInit.initialize();
+        resetService.resetAndMarkEmpty();
+        Long simId = simulatorUser.requireSimulatorUserId();
+        // Restart: the state machine must honor EMPTY and stay empty.
+        SimulatorAutoInitService.InitOutcome outcome = autoInit.initialize();
+        assertThat(outcome.state()).isEqualTo("EMPTY");
+        assertThat(outcome.rebuilt()).isFalse();
+        assertThat(bankAccounts.findByUserId(simId)).hasSize(0);
+        assertThat(marker.read().state()).isEqualTo(SimulatorInitMarker.STATE_EMPTY);
+    }
+
+    @Test
+    void emptyMarkerIsNotFreshInstallation() {
+        // EMPTY + zero data must NOT trigger HEALTHY_FINANCES; a markerless
+        // fresh directory must (covered elsewhere). Sanity: writing EMPTY
+        // on a virgin directory also suppresses init.
+        marker.writeEmpty();
+        SimulatorAutoInitService.InitOutcome outcome = autoInit.initialize();
+        assertThat(outcome.state()).isEqualTo("EMPTY");
+        Long simId = simulatorUser.requireSimulatorUserId();
+        assertThat(bankAccounts.findByUserId(simId)).hasSize(0);
     }
 
     // --- 12. Repeated restarts/resets create no duplicates ---
 
     @Test
-    void repeatedRestartsAndResetsCreateNoDuplicates() {
+    void repeatedRestartsAndResetsLeaveConsistentState() {
         autoInit.initialize();
         Long simId = simulatorUser.requireSimulatorUserId();
         for (int i = 0; i < 3; i++) {
@@ -322,13 +357,45 @@ class SimulatorAutoInitServiceTest {
         assertThat(bankAccounts.findByUserId(simId)).hasSize(2);
         assertThat(transactions.findByUserIdOrderByDateDesc(simId)).hasSize(5);
         for (int i = 0; i < 2; i++) {
-            resetService.resetAndRebuild(); // resets: rebuild same shape
+            resetService.resetAndMarkEmpty(); // resets: stay empty
         }
+        assertThat(bankAccounts.findByUserIdIncludingArchived(simId)).hasSize(0);
+        assertThat(transactions.findByUserIdOrderByDateDesc(simId)).hasSize(0);
+        // Applying a preset after an empty reset rebuilds exactly once.
+        presetService.applyInternal(SimulatorAutoInitService.DEFAULT_PRESET);
         assertThat(bankAccounts.findByUserId(simId)).hasSize(2);
         assertThat(transactions.findByUserIdOrderByDateDesc(simId)).hasSize(5);
         assertThat(commitments.findByUserIdOrderByNextDueDateAsc(simId)).hasSize(3);
     }
 
+
+    // --- 11b. Marker write failure is not reported as false success ---
+
+    @Test
+    void markerWriteFailureDoesNotReturnFalseSuccess() {
+        autoInit.initialize();
+        Long simId = simulatorUser.requireSimulatorUserId();
+        // A reset service whose marker points at an unwritable location
+        // (a file used as a directory): deletion succeeds, marker fails.
+        java.nio.file.Path blocker = tempDir.resolve("blocked-marker");
+        try {
+            java.nio.file.Files.writeString(blocker, "x");
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+        SimulatorResetService brokenMarkerReset = new SimulatorResetService(
+                simulatorUser, new SimulatorLock(), salaryDetections, commitmentDetections,
+                commitments, transactions, bankAccounts, settings,
+                new SimulatorInitMarker(blocker.toString()));
+        org.assertj.core.api.Assertions
+                .assertThatThrownBy(brokenMarkerReset::resetAndMarkEmpty)
+                .isInstanceOf(com.commitwise.exception.FileStorageException.class)
+                .hasMessageContaining("empty-state marker");
+        // Data WAS cleared (honest partial state) but no EMPTY marker
+        // was persisted on the real marker path.
+        assertThat(bankAccounts.findByUserId(simId)).hasSize(0);
+        assertThat(marker.read().state()).isEqualTo(SimulatorInitMarker.STATE_COMPLETE);
+    }
     // --- Marker parsing edge cases ---
 
     @Test
