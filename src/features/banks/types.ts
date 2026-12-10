@@ -1,5 +1,12 @@
 export type ConnectionStatus = "connected" | "syncing" | "disconnected";
 
+/**
+ * Kind of financial institution a catalogue entry represents. Display
+ * metadata only — accounts are persisted backend-side by name, with no
+ * provider-type field.
+ */
+export type ProviderType = "bank" | "ewallet" | "payment-network";
+
 export interface BankDefinition {
   id: string;
   name: string;
@@ -8,6 +15,8 @@ export interface BankDefinition {
   logoText: string;
   logoBg: string;
   logoTextColor: string;
+  /** Omitted on plain banks — "Bank" is the default classification. */
+  providerType?: ProviderType;
 }
 
 export interface BankAccount {

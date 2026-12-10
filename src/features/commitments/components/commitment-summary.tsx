@@ -52,7 +52,7 @@ export function CommitmentSummary({
       className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
     >
       {cards.map(({ label, value, icon: Icon, iconClass }) => (
-        <div key={label} className="rounded-xl border border-line bg-white p-4">
+        <div key={label} className="rounded-xl border border-line bg-white p-4 sm:p-5">
           <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${iconClass}`}>
             <Icon size={16} strokeWidth={1.8} />
           </span>

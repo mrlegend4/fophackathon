@@ -1,7 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { listCatalogueBanks } from "../data/bank-catalogue";
+import {
+  listCatalogueBanks,
+  PROVIDER_TYPE_LABEL,
+} from "../data/bank-catalogue";
 import type { CatalogueBank } from "../data/bank-catalogue";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/button";
@@ -12,15 +15,33 @@ import type { UseBanksResult } from "../lib/use-banks";
 type Step = "select" | "details";
 
 const ACCOUNT_TYPES = ["Savings Account", "Current Account"] as const;
+const EWALLET_ACCOUNT_TYPES = ["eWallet Account"] as const;
+const PAYMENT_NETWORK_ACCOUNT_TYPES = ["DuitNow Account"] as const;
+type AccountTypeOption =
+  | (typeof ACCOUNT_TYPES)[number]
+  | (typeof EWALLET_ACCOUNT_TYPES)[number]
+  | (typeof PAYMENT_NETWORK_ACCOUNT_TYPES)[number];
 
-// The two-step connect flow: bank selection (catalogue-driven, no
-// hiding — multiple accounts per bank are allowed; the backend's
+/** Account-type options offered for a provider: banks keep both classic
+ *  types; e-wallet and payment-network accounts use their own label. */
+function accountTypesFor(provider: CatalogueBank): readonly AccountTypeOption[] {
+  if (provider.providerType === "ewallet") {
+    return EWALLET_ACCOUNT_TYPES;
+  }
+  if (provider.providerType === "payment-network") {
+    return PAYMENT_NETWORK_ACCOUNT_TYPES;
+  }
+  return ACCOUNT_TYPES;
+}
+
+// The two-step connect flow: provider selection (catalogue-driven, no
+// hiding — multiple accounts per provider are allowed; the backend's
 // duplicate detection is authoritative), then the account details form.
 // This is a MOCK connection: the opening balance is manually entered
-// demo data, not bank-verified, and no real bank authentication or
-// synchronization exists. The full account number lives only in the
-// form state and the POST request — it is cleared after submission and
-// never logged or persisted client-side.
+// demo data, not bank-verified, and no real bank, e-wallet or payment
+// network authentication or synchronization exists. The full account
+// number lives only in the form state and the POST request — it is
+// cleared after submission and never logged or persisted client-side.
 export function ConnectBankModal({
   open,
   onClose,
@@ -37,7 +58,7 @@ export function ConnectBankModal({
   const [selectedBank, setSelectedBank] = useState<CatalogueBank | null>(null);
   const [holder, setHolder] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
-  const [accountType, setAccountType] = useState<(typeof ACCOUNT_TYPES)[number]>(
+  const [accountType, setAccountType] = useState<AccountTypeOption>(
     "Savings Account"
   );
   const [openingBalance, setOpeningBalance] = useState("");
@@ -48,6 +69,14 @@ export function ConnectBankModal({
     // Never close mid-submission: the POST may still be in flight.
     if (submitting) return;
     onClose();
+  };
+
+  const selectProvider = (bank: CatalogueBank) => {
+    setSelectedBank(bank);
+    // Each provider starts with its own default account type; switching
+    // providers never carries the previous provider's type forward.
+    setAccountType(accountTypesFor(bank)[0]);
+    setStep("details");
   };
 
   const validate = (): string | null => {
@@ -113,35 +142,52 @@ export function ConnectBankModal({
     <Modal
       open={open}
       onClose={close}
-      title={step === "select" ? "Connect a bank" : `Connect ${selectedBank?.name ?? "account"}`}
+      title={step === "select" ? "Connect a financial account" : `Connect ${selectedBank?.name ?? "account"}`}
     >
       {step === "select" && (
         <div className="p-5 sm:p-6">
-          <h2 className="text-lg font-semibold text-navy">Connect a bank</h2>
+          <h2 className="text-lg font-semibold text-navy">
+            Connect a financial account
+          </h2>
           <p className="mt-1 text-sm text-muted">
-            Choose a bank to link to CommitWise. You can connect more than
-            one account from the same bank.
+            Choose a bank, e-wallet or payment network to link to
+            CommitWise. You can connect more than one account from the
+            same provider — all {listCatalogueBanks().length} providers
+            are available.
           </p>
-          <ul className="mt-4 max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line">
+          <div
+            role="listbox"
+            aria-label="Available financial providers"
+            className="mt-4 grid grid-cols-2 gap-x-2 gap-y-4 overflow-y-auto py-2 sm:grid-cols-3 max-h-[22rem]"
+          >
             {listCatalogueBanks().map((bank) => (
-              <li key={bank.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedBank(bank);
-                    setStep("details");
-                  }}
-                  className="flex w-full items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-faint focus-visible:bg-faint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo"
+              <button
+                key={bank.id}
+                type="button"
+                role="option"
+                aria-selected={selectedBank?.id === bank.id}
+                onClick={() => selectProvider(bank)}
+                className="group flex flex-col items-center gap-2 rounded-lg px-2 py-1.5 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`flex h-11 w-11 items-center justify-center overflow-hidden rounded-full ring-offset-2 transition-shadow ${
+                    selectedBank?.id === bank.id
+                      ? "ring-2 ring-indigo"
+                      : "ring-0 group-hover:ring-1 group-hover:ring-line-strong"
+                  }`}
                 >
-                  <BankLogo bank={bank} />
-                  <span className="flex-1 text-sm font-medium text-navy">
-                    {bank.name}
-                  </span>
-                  <span className="text-xs font-medium text-indigo">Select</span>
-                </button>
-              </li>
+                  <BankLogo bank={bank} shape="circle" />
+                </span>
+                <span className="text-xs font-medium leading-4 text-navy">
+                  {bank.shortName}
+                </span>
+                <span className="text-[12px] leading-4 text-muted">
+                  {PROVIDER_TYPE_LABEL[bank.providerType ?? "bank"]}
+                </span>
+              </button>
             ))}
-          </ul>
+          </div>
           <div className="mt-5 flex justify-end gap-2">
             <Button variant="secondary" onClick={close}>
               Cancel
@@ -159,7 +205,8 @@ export function ConnectBankModal({
                 {selectedBank.name}
               </h2>
               <p className="text-xs text-muted">
-                Demo connection — no real bank login is involved.
+                {PROVIDER_TYPE_LABEL[selectedBank.providerType ?? "bank"]} ·
+                Demo connection — no real account login is involved.
               </p>
             </div>
           </div>
@@ -200,7 +247,7 @@ export function ConnectBankModal({
                   placeholder="6–20 letters or digits"
                   className="mt-1.5 min-h-[40px] w-full rounded-lg border border-line-strong bg-white px-3.5 text-sm text-navy placeholder:text-muted focus:border-indigo focus:outline-2 focus:outline-offset-1 focus:outline-indigo"
                 />
-                <p className="mt-1 text-[11px] text-muted">
+                <p className="mt-1 text-[12px] text-muted">
                   Stored masked ({selectedBank.shortName} will show only the
                   last four characters). We never display it in full after
                   you connect.
@@ -218,11 +265,11 @@ export function ConnectBankModal({
                     id="account-type"
                     value={accountType}
                     onChange={(event) =>
-                      setAccountType(event.target.value as (typeof ACCOUNT_TYPES)[number])
+                      setAccountType(event.target.value as AccountTypeOption)
                     }
                     className="mt-1.5 min-h-[40px] w-full rounded-lg border border-line-strong bg-white px-3 text-sm text-navy focus:border-indigo focus:outline-2 focus:outline-offset-1 focus:outline-indigo"
                   >
-                    {ACCOUNT_TYPES.map((type) => (
+                    {accountTypesFor(selectedBank).map((type) => (
                       <option key={type} value={type}>
                         {type}
                       </option>
@@ -247,7 +294,7 @@ export function ConnectBankModal({
                     placeholder="e.g. 500"
                     className="mt-1.5 min-h-[40px] w-full rounded-lg border border-line-strong bg-white px-3.5 text-sm tabular-nums text-navy placeholder:text-muted focus:border-indigo focus:outline-2 focus:outline-offset-1 focus:outline-indigo"
                   />
-                  <p className="mt-1 text-[11px] text-muted">
+                  <p className="mt-1 text-[12px] text-muted">
                     Manually entered demo data — not verified by a real bank.
                   </p>
                 </div>

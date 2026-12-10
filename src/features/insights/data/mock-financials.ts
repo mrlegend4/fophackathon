@@ -51,7 +51,9 @@ export const UPCOMING_REPAYMENTS: Repayment[] = [
 
 // Monthly income/expense series for the bar chart, most recent last. The
 // current month matches FINANCIALS so the summary and chart agree.
-const FULL_SERIES: IncomeExpensePoint[] = [
+// (Exported for the Insights mock reference component; the live Money
+// page uses the backend aggregation instead.)
+export const FULL_SERIES: IncomeExpensePoint[] = [
   { month: "Jan", income: 4000, expenses: 2280 },
   { month: "Feb", income: 4000, expenses: 2350 },
   { month: "Mar", income: 4000, expenses: 2410 },

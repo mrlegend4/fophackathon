@@ -21,6 +21,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import type { Bank, BankDefinition } from "@/features/banks/types";
 import { bankFromCatalogue } from "@/features/banks/data/bank-catalogue";
+import { currentUserId, activeContext, USER_CONTEXT_EVENT } from "@/lib/user-context";
 import {
   getBankAccounts,
   connectBankAccount,
@@ -97,15 +98,35 @@ const SERVER_SNAPSHOT: AccountsState = {
 
 let loadStarted = false;
 let loadPromise: Promise<void> | null = null;
+// Monotonic load sequence: only the NEWEST load's response may write
+// state, so an older reload's late response cannot overwrite a newer
+// reload's accounts (rapid simulator creations each announce and reload).
+let loadSeq = 0;
 
 function loadFromBackend(): Promise<void> {
   if (loadStarted) return loadPromise ?? Promise.resolve();
   loadStarted = true;
+  const seq = ++loadSeq;
+  // Tag the load with the user it fetches for: a resolve after a context
+  // switch is dropped instead of writing another user's data here.
+  const loadingForUser = currentUserId();
   loadPromise = getBankAccounts()
     .then((accounts) => {
+      if (loadingForUser !== currentUserId()) {
+        return; // stale: the context changed while this request was in flight
+      }
+      if (seq !== loadSeq) {
+        return; // stale: a newer reload superseded this load
+      }
       setState({ accounts, loadState: "loaded", error: null });
     })
     .catch((err) => {
+      if (loadingForUser !== currentUserId()) {
+        return; // stale failure for a previous user: not this store's state
+      }
+      if (seq !== loadSeq) {
+        return; // stale failure superseded by a newer reload
+      }
       // Honest error state — never mock accounts. Latch releases so a
       // later mount or explicit retry can fetch again.
       loadStarted = false;
@@ -124,6 +145,48 @@ function reload(): Promise<void> {
   loadPromise = null;
   setState({ loadState: "loading", error: null });
   return loadFromBackend();
+}
+
+// External mutation announcer: the admin simulator (Bank Simulator
+// mutations happen through the admin API, outside this store's own
+// action functions) dispatches the same CHANGE_EVENT after a successful
+// backend write — but only in Simulator Mode (see bank-simulator.tsx),
+// so the event always concerns the currently active user. The store
+// reloads itself so the normal app's account list reflects the change
+// without a page reload; the DSS hook also listens to this event and
+// invalidates its generation.
+if (typeof window !== "undefined") {
+  window.addEventListener(CHANGE_EVENT, () => {
+    if (activeContext().mode === "simulator") {
+      reload();
+    }
+  });
+}
+
+// --- User-context switch protection ---
+// The store's loads are tagged with the user they fetch for (see
+// loadFromBackend): a load started under one user can never write into
+// the store after the context switched to another user (in-flight
+// stale protection), and a context switch resets the data + latch so
+// the next load fetches the new user's records.
+
+/** Clears user-specific data and releases the load latch on a user
+ *  context switch. Exported for the user-context module wiring; the
+ *  page reload that follows the switch makes this belt-and-braces. */
+export function resetForUserChange(): void {
+  loadStarted = false;
+  loadPromise = null;
+  state = {
+    accounts: [],
+    loadState: "loading",
+    error: null,
+    mutatingIds: [],
+  };
+  emit();
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener(USER_CONTEXT_EVENT, resetForUserChange);
 }
 
 /** Synchronous read of the store's load state. Lets mutation callers

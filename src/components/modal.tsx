@@ -10,6 +10,15 @@ interface ModalProps {
 export function Modal({ open, onClose, title, children }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
+  // The close callback changes identity on every parent render (inline
+  // closures). Keeping it in a ref lets the effect below depend only on
+  // `open`, so re-renders (e.g. every keystroke in a form field) never
+  // re-run the effect and its focus-restoring cleanup — the previous
+  // behaviour stole focus from the input after each character.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -20,7 +29,7 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key === "Tab" && dialog) {
@@ -44,7 +53,7 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
       document.removeEventListener("keydown", onKeyDown);
       previouslyFocused.current?.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

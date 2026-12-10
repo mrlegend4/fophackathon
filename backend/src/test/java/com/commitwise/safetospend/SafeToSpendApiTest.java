@@ -1,4 +1,4 @@
-package com.commitwise.safetospend;
+﻿package com.commitwise.safetospend;
 
 import com.commitwise.bank.BankAccount;
 import com.commitwise.bank.BankAccountFileStore;
@@ -43,7 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Stage 3e: HTTP-level tests for the Safe to Spend endpoints — DTO field
+ * Stage 3e: HTTP-level tests for the Safe to Spend endpoints â€” DTO field
  * contracts, auth via X-User-Id only, user isolation, 422/400 mappings,
  * null-purchaseDate defaulting, found=false semantics, and no production
  * data mutation. Fixed Clock makes today deterministic (2026-12-08).
@@ -108,7 +108,7 @@ class SafeToSpendApiTest {
         // A disconnected account that must never contribute.
         bankAccounts.save(new BankAccount(owner, "CIMB", "**** 8830", "Current",
                 new BigDecimal("999.99"), false));
-        settings.save(new UserSettings(owner.getId(), new BigDecimal("500.00"), null));
+        settings.save(new UserSettings(owner.getId(), new BigDecimal("500.00")));
 
         // One commitment inside the payday window (day 5).
         CommitmentDetectionFileStore detectionStore =
@@ -149,7 +149,7 @@ class SafeToSpendApiTest {
         // Purchase on day 4 (before the day-5 Netflix deduction): the
         // window includes day 5, so min B_k = 18716.22 and the margin is
         // 18716.22 - 500 - 1000 = 17216.22. (The day-0 margin itself would
-        // be 18271.22 — the minimum over the full window is what's safe.)
+        // be 18271.22 â€” the minimum over the full window is what's safe.)
         mockMvc.perform(post("/api/safetospend/purchase-check")
                         .header(USER_HEADER, ownerUserId)
                         .contentType("application/json")
@@ -290,7 +290,7 @@ class SafeToSpendApiTest {
         AppUser stranger = users.findById(strangerUserId);
         BankAccount account = bankAccounts.save(new BankAccount(stranger, "RHB",
                 "**** 1", "Savings", new BigDecimal("1000.00"), true));
-        settings.save(new UserSettings(strangerUserId, new BigDecimal("100.00"), null));
+        settings.save(new UserSettings(strangerUserId, new BigDecimal("100.00")));
 
         mockMvc.perform(get("/api/safetospend").header(USER_HEADER, strangerUserId))
                 .andExpect(status().isUnprocessableEntity())
@@ -336,7 +336,7 @@ class SafeToSpendApiTest {
         // Stranger with settings but NO connected accounts and no salary:
         // gets NO_CONNECTED_ACCOUNTS (or INCOME_REQUIRED), never the
         // owner's DSS values.
-        settings.save(new UserSettings(strangerUserId, new BigDecimal("100.00"), null));
+        settings.save(new UserSettings(strangerUserId, new BigDecimal("100.00")));
         mockMvc.perform(get("/api/safetospend").header(USER_HEADER, strangerUserId))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error").value(

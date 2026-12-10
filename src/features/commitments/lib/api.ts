@@ -1,12 +1,16 @@
-"use client";
+﻿"use client";
 
 // Backend integration for commitments. Calls the real Spring Boot API on
 // :8080 (same endpoints the earlier phases verified); falls back to the
 // existing mock data when the backend is unreachable, with the source
 // labelled so the UI never claims a live connection it does not have.
+//
+// X-User-Id is resolved at REQUEST time from the shared user context
+// (demo default; simulator user while Simulator Mode is active).
+
+import { currentUserId } from "@/lib/user-context";
 
 const API_BASE = "http://localhost:8080/api";
-const USER_ID = "1"; // demo seeded user; auth lands with real login
 
 export interface BackendDetection {
   id: number;
@@ -44,7 +48,7 @@ interface FetchResult {
 
 async function apiFetch<T>(path: string): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
-    headers: { "X-User-Id": USER_ID },
+    headers: { "X-User-Id": currentUserId() },
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
@@ -94,7 +98,7 @@ export async function confirmDetection(
     `${API_BASE}/commitments/${detectionId}/confirm`,
     {
       method: "POST",
-      headers: { "X-User-Id": USER_ID },
+      headers: { "X-User-Id": currentUserId() },
       signal: AbortSignal.timeout(8000),
     }
   );
@@ -109,7 +113,7 @@ export async function dismissDetection(detectionId: number): Promise<void> {
     `${API_BASE}/commitments/${detectionId}/dismiss`,
     {
       method: "POST",
-      headers: { "X-User-Id": USER_ID },
+      headers: { "X-User-Id": currentUserId() },
       signal: AbortSignal.timeout(8000),
     }
   );

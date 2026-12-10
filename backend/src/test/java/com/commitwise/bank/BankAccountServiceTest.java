@@ -1,11 +1,7 @@
 package com.commitwise.bank;
 
-import com.commitwise.detection.CommitmentDetectionFileStore;
 import com.commitwise.exception.CommitmentNotFoundException;
 import com.commitwise.exception.CommitmentStateException;
-import com.commitwise.salary.SalaryDetectionFileStore;
-import com.commitwise.transaction.Transaction;
-import com.commitwise.transaction.TransactionFileStore;
 import com.commitwise.user.AppUser;
 import com.commitwise.user.AppUserFileStore;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,9 +18,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Account lifecycle: connect validation, plaintext-number safety,
  * duplicate detection (exact, normalization, legacy conservative),
- * disconnect/reconnect, guarded remove, ownership, and persistence
- * round trips. All stores use isolated temp directories; the production
- * data dir is never touched.
+ * disconnect/reconnect, archival remove (historical records preserved,
+ * new Connect possible), ownership, and persistence round trips. All
+ * stores use isolated temp directories; the production data dir is
+ * never touched.
  */
 class BankAccountServiceTest {
 
@@ -35,9 +32,7 @@ class BankAccountServiceTest {
     private AppUser user;
     private AppUser stranger;
     private BankAccountFileStore accounts;
-    private TransactionFileStore transactions;
-    private CommitmentDetectionFileStore detections;
-    private SalaryDetectionFileStore salaryDetections;
+    private com.commitwise.transaction.TransactionFileStore transactions;
     private AccountFingerprintKey key;
     private BankAccountService service;
 
@@ -47,12 +42,9 @@ class BankAccountServiceTest {
         user = users.save(new AppUser("owner@example.com", "Aisyah Rahman"));
         stranger = users.save(new AppUser("stranger@example.com", "Someone Else"));
         accounts = new BankAccountFileStore(tempDir.toString(), users);
-        transactions = new TransactionFileStore(tempDir.toString(), accounts);
-        detections = new CommitmentDetectionFileStore(tempDir.toString(), accounts);
-        salaryDetections = new SalaryDetectionFileStore(tempDir.toString(), accounts);
+        transactions = new com.commitwise.transaction.TransactionFileStore(tempDir.toString(), accounts);
         key = new AccountFingerprintKey(tempDir.toString());
-        service = new BankAccountService(users, accounts, transactions,
-                detections, salaryDetections, key);
+        service = new BankAccountService(users, accounts, key);
     }
 
     // --- Connect validation ---
@@ -86,6 +78,49 @@ class BankAccountServiceTest {
                 .isInstanceOf(DuplicateBankAccountException.class)
                 .hasMessageContaining("Exact match");
         assertThat(withHyphens.getMaskedAccountNumber()).isEqualTo("**** 7890");
+    }
+
+    // --- Non-bank financial providers (e-wallet, payment network) ---
+
+    @Test
+    void connectAcceptsEwalletAndPaymentNetworkProviders() {
+        BankAccount tng = service.connect(user.getId(), "Touch 'n Go eWallet",
+                "Aisyah Rahman", "9876543210", "eWallet Account", new BigDecimal("250"));
+        assertThat(tng.getBankName()).isEqualTo("Touch 'n Go eWallet");
+        assertThat(tng.getAccountType()).isEqualTo("eWallet Account");
+        assertThat(tng.getMaskedAccountNumber()).isEqualTo("**** 3210");
+
+        BankAccount duitnow = service.connect(user.getId(), "DuitNow",
+                "Aisyah Rahman", "5432109876", "DuitNow Account", new BigDecimal("120"));
+        assertThat(duitnow.getBankName()).isEqualTo("DuitNow");
+        assertThat(duitnow.getAccountType()).isEqualTo("DuitNow Account");
+    }
+
+    @Test
+    void multipleAccountsPerNonBankProviderAreSupported() {
+        service.connect(user.getId(), "Touch 'n Go eWallet",
+                "Aisyah Rahman", "9876543210", "eWallet Account", BigDecimal.TEN);
+        BankAccount second = service.connect(user.getId(), "Touch 'n Go eWallet",
+                "Aisyah Rahman", "9876543211", "eWallet Account", BigDecimal.TEN);
+        // Distinct account numbers connect fine from the same provider.
+        assertThat(second.getId()).isNotNull();
+        assertThat(service.list(user.getId())).hasSize(2);
+    }
+
+    @Test
+    void nonBankProviderLifecyclePersistsThroughFileStore() {
+        BankAccount tng = service.connect(user.getId(), "Touch 'n Go eWallet",
+                "Aisyah Rahman", "9876543210", "eWallet Account", BigDecimal.TEN);
+        service.disconnect(user.getId(), tng.getId());
+        BankAccount reconnected = service.reconnect(user.getId(), tng.getId());
+        assertThat(reconnected.isConnected()).isTrue();
+        // A fresh store over the same directory reloads the provider
+        // account unchanged — persistence survives restart.
+        BankAccountFileStore reloaded = new BankAccountFileStore(tempDir.toString(), users);
+        BankAccount[] loaded = reloaded.findByUserId(user.getId());
+        assertThat(loaded).hasSize(1);
+        assertThat(loaded[0].getBankName()).isEqualTo("Touch 'n Go eWallet");
+        assertThat(loaded[0].getAccountType()).isEqualTo("eWallet Account");
     }
 
     @Test
@@ -186,8 +221,7 @@ class BankAccountServiceTest {
         // conservative layer must fire — and it must see ABCD, not "".
         java.nio.file.Path otherKeyDir = tempDir.resolve("rotated-alnum-key");
         AccountFingerprintKey rotatedKey = new AccountFingerprintKey(otherKeyDir.toString());
-        BankAccountService rotatedService = new BankAccountService(users, accounts,
-                transactions, detections, salaryDetections, rotatedKey);
+        BankAccountService rotatedService = new BankAccountService(users, accounts, rotatedKey);
         assertThatThrownBy(() -> rotatedService.connect(user.getId(), "rhb",
                 "Aisyah", "MY123456ABCD", "Savings Account", BigDecimal.ONE))
                 .isInstanceOf(DuplicateBankAccountException.class)
@@ -242,8 +276,7 @@ class BankAccountServiceTest {
         // on bank + last four.
         java.nio.file.Path otherKeyDir = tempDir.resolve("other-key");
         AccountFingerprintKey rotatedKey = new AccountFingerprintKey(otherKeyDir.toString());
-        BankAccountService rotatedService = new BankAccountService(users, accounts,
-                transactions, detections, salaryDetections, rotatedKey);
+        BankAccountService rotatedService = new BankAccountService(users, accounts, rotatedKey);
         assertThatThrownBy(() -> rotatedService.connect(user.getId(), "rhb",
                 "Aisyah", "1234567890", "Savings Account", BigDecimal.ONE))
                 .isInstanceOf(DuplicateBankAccountException.class)
@@ -261,7 +294,7 @@ class BankAccountServiceTest {
         AccountFingerprintKey reloadedKey = new AccountFingerprintKey(tempDir.toString());
         BankAccountFileStore reloadedAccounts = new BankAccountFileStore(tempDir.toString(), users);
         BankAccountService reloadedService = new BankAccountService(users, reloadedAccounts,
-                transactions, detections, salaryDetections, reloadedKey);
+                reloadedKey);
         assertThatThrownBy(() -> reloadedService.connect(user.getId(), "RHB",
                 "Aisyah", "1234567890", "Savings Account", BigDecimal.ONE))
                 .isInstanceOf(DuplicateBankAccountException.class)
@@ -298,63 +331,126 @@ class BankAccountServiceTest {
                 .hasMessageContaining("already connected");
     }
 
+    // --- Remove = archive (new semantics) ---
+
     @Test
     void removeSucceedsWithNoReferences() {
         BankAccount created = service.connect(user.getId(), "RHB", "Aisyah",
                 "1234567890", "Savings Account", BigDecimal.ONE);
         service.remove(user.getId(), created.getId());
-        assertThat(accounts.findById(created.getId())).isNull();
 
-        // And persisted: a reload sees it gone, ids are not reused.
+        // Invisible to the user list but the record persists (archived).
+        assertThat(service.list(user.getId())).isEmpty();
+        assertThat(accounts.findById(created.getId())).isNotNull();
+        assertThat(accounts.findById(created.getId()).isArchived()).isTrue();
+
+        // Reloaded from disk: still archived, still resolvable by id
+        // (historical references), still excluded from the list.
         BankAccountFileStore reloaded = new BankAccountFileStore(tempDir.toString(), users);
-        assertThat(reloaded.findById(created.getId())).isNull();
-        BankAccount next = service.connect(user.getId(), "RHB", "Aisyah",
-                "9876543210", "Savings Account", BigDecimal.ONE);
-        assertThat(next.getId()).isNotEqualTo(created.getId());
+        assertThat(reloaded.findById(created.getId()).isArchived()).isTrue();
+        assertThat(reloaded.findByUserId(user.getId())).isEmpty();
     }
 
     @Test
-    void removeBlockedByTransactions() {
+    void removeWithHistoricalTransactionsSucceedsAndPreservesReferences() {
         BankAccount created = service.connect(user.getId(), "RHB", "Aisyah",
                 "1234567890", "Savings Account", BigDecimal.ONE);
-        transactions.save(new Transaction(accounts.findById(created.getId()),
-                "Merchant", "Food", new BigDecimal("10"), Transaction.Type.EXPENSE,
-                LocalDate.now()));
-        assertThatThrownBy(() -> service.remove(user.getId(), created.getId()))
-                .isInstanceOf(AccountInUseException.class)
-                .hasMessageContaining("1 transaction");
+        com.commitwise.transaction.Transaction tx = transactions.save(
+                new com.commitwise.transaction.Transaction(
+                        accounts.findById(created.getId()),
+                        "Merchant", "Food", new BigDecimal("10"),
+                        com.commitwise.transaction.Transaction.Type.EXPENSE,
+                        LocalDate.now()));
+        long txId = tx.getId();
+        long accountId = created.getId();
+
+        service.remove(user.getId(), accountId);
+
+        // 1. Removal succeeds even with historical transactions.
+        // 2. The account disappears from the normal list.
+        assertThat(service.list(user.getId())).isEmpty();
+        // 3. Historical transactions still reference the original account
+        //    id — nothing was deleted or rewritten. The archived account
+        //    still resolves by id, so the transaction store keeps serving it.
+        BankAccount archived = accounts.findById(accountId);
+        com.commitwise.transaction.Transaction[] visible =
+                transactions.findByAccountsOrderByDateDesc(
+                        new BankAccount[] { archived }, 1);
+        assertThat(visible).hasSize(1);
+        assertThat(visible[0].getId()).isEqualTo(txId);
+        assertThat(visible[0].getBankAccount().getId()).isEqualTo(accountId);
+        // Reload from disk: same story after a restart.
+        BankAccountFileStore reloadedAccounts = new BankAccountFileStore(tempDir.toString(), users);
+        com.commitwise.transaction.TransactionFileStore reloadedTx =
+                new com.commitwise.transaction.TransactionFileStore(tempDir.toString(), reloadedAccounts);
+        assertThat(reloadedTx.count()).isEqualTo(1);
+        com.commitwise.transaction.Transaction[] afterRestart =
+                reloadedTx.findByAccountsOrderByDateDesc(
+                        new BankAccount[] { reloadedAccounts.findById(accountId) }, 1);
+        assertThat(afterRestart).hasSize(1);
+        assertThat(afterRestart[0].getBankAccount().getId()).isEqualTo(accountId);
     }
 
     @Test
-    void removeBlockedBySalaryDetections() {
+    void archivedAccountsCannotBeReconnected() {
         BankAccount created = service.connect(user.getId(), "RHB", "Aisyah",
                 "1234567890", "Savings Account", BigDecimal.ONE);
-        salaryDetections.save(new com.commitwise.salary.SalaryDetection(
-                accounts.findById(created.getId()), "Acme Corp", new BigDecimal("4000"),
-                com.commitwise.salary.SalaryDetection.PayFrequency.MONTHLY,
-                LocalDate.now(), LocalDate.now().plusMonths(1), "", 100,
-                new long[0], 0, "",
-                com.commitwise.salary.SalaryDetection.Status.PENDING_CONFIRMATION,
-                com.commitwise.salary.SalaryDetection.IncomeType.SALARY));
+        service.remove(user.getId(), created.getId());
+
+        // Disconnect and reconnect both reject the archived record (404).
+        assertThatThrownBy(() -> service.reconnect(user.getId(), created.getId()))
+                .isInstanceOf(CommitmentNotFoundException.class);
+        assertThatThrownBy(() -> service.disconnect(user.getId(), created.getId()))
+                .isInstanceOf(CommitmentNotFoundException.class);
+        // Double-remove also behaves like not-found.
         assertThatThrownBy(() -> service.remove(user.getId(), created.getId()))
-                .isInstanceOf(AccountInUseException.class)
-                .hasMessageContaining("salary detection");
+                .isInstanceOf(CommitmentNotFoundException.class);
     }
 
     @Test
-    void removeBlockedByCommitmentDetections() {
+    void removedAccountCanBeReconnectedThroughNewConnectWithNewId() {
+        BankAccount original = service.connect(user.getId(), "RHB", "Aisyah",
+                "1234567890", "Savings Account", new BigDecimal("100"));
+        long originalId = original.getId();
+        service.remove(user.getId(), originalId);
+
+        // The archived record must NOT block the same account number.
+        BankAccount fresh = service.connect(user.getId(), "RHB", "Aisyah",
+                "1234567890", "Savings Account", new BigDecimal("250"));
+
+        // New record, new id, no inherited balance or history.
+        assertThat(fresh.getId()).isNotEqualTo(originalId);
+        assertThat(fresh.getAvailableBalance()).isEqualByComparingTo("250");
+        assertThat(fresh.isConnected()).isTrue();
+        assertThat(service.list(user.getId())).hasSize(1);
+        assertThat(service.list(user.getId())[0].getId()).isEqualTo(fresh.getId());
+        // The archived original still exists for historical references.
+        assertThat(accounts.findById(originalId).isArchived()).isTrue();
+    }
+
+    @Test
+    void activeDuplicateDetectionStillWorks() {
+        // Active duplicate detection unchanged: an exact match between
+        // the submitted number and an ACTIVE account's fingerprint is
+        // still rejected.
+        service.connect(user.getId(), "RHB", "Aisyah", "1234567890",
+                "Savings Account", BigDecimal.ONE);
+        assertThatThrownBy(() -> service.connect(user.getId(), "rhb", "Aisyah",
+                "123 4567 890", "Current Account", BigDecimal.TEN))
+                .isInstanceOf(DuplicateBankAccountException.class)
+                .hasMessageContaining("Exact match");
+    }
+
+    @Test
+    void removeDisconnectsFromEngineButHistoricalRemain() {
+        // Archived accounts are excluded from the user's list — the same
+        // array SafeToSpendService reads (findByUserId) — so the engine
+        // no longer sees the account at all.
         BankAccount created = service.connect(user.getId(), "RHB", "Aisyah",
                 "1234567890", "Savings Account", BigDecimal.ONE);
-        detections.save(new com.commitwise.detection.CommitmentDetection(
-                accounts.findById(created.getId()), "Netflix",
-                com.commitwise.detection.CommitmentDetection.Category.SUBSCRIPTIONS,
-                new BigDecimal("55"), com.commitwise.commitment.Frequency.MONTHLY,
-                LocalDate.now(), LocalDate.now().plusMonths(1), "", 100,
-                new long[0], 0,
-                com.commitwise.detection.CommitmentDetection.Status.PENDING_CONFIRMATION));
-        assertThatThrownBy(() -> service.remove(user.getId(), created.getId()))
-                .isInstanceOf(AccountInUseException.class)
-                .hasMessageContaining("commitment detection");
+        service.remove(user.getId(), created.getId());
+        BankAccount[] visible = accounts.findByUserId(user.getId());
+        assertThat(visible).isEmpty(); // not in counts or balances
     }
 
     // --- Ownership ---
@@ -394,9 +490,9 @@ class BankAccountServiceTest {
         assertThat(loaded.getAvailableBalance()).isEqualByComparingTo("1234.56");
         assertThat(loaded.isConnected()).isTrue();
         assertThat(loaded.getAccountFingerprint()).isNotBlank();
-        // 9 fields on disk.
+        // 10 fields on disk (the current format, archived defaults false).
         assertThat(readDataFile("bank-accounts.txt").lines().findFirst().orElse("")
-                .split("\\|")).hasSize(9);
+                .split("\\|", -1)).hasSize(10);
     }
 
     @Test

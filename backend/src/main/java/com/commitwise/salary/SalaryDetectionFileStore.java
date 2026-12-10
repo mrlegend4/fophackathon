@@ -1,4 +1,4 @@
-package com.commitwise.salary;
+﻿package com.commitwise.salary;
 
 import com.commitwise.bank.BankAccount;
 import com.commitwise.bank.BankAccountFileStore;
@@ -45,8 +45,13 @@ public class SalaryDetectionFileStore {
 
     private void load() {
         TextRecordIO.readRecords(file, line -> {
-            // 14 fields is the current layout; a 13-field line is a legacy
-            // record written before incomeType existed and loads as SALARY.
+            // 14 fields is the current layout; a 13-field line is either a
+            // legacy record written before incomeType existed (empty or
+            // placeholder field 12) or a record written by the current
+            // writer. Field 12 is trusted whenever it parses as a real
+            // IncomeType; only empty/invalid values fall back to SALARY
+            // (the legacy default), so FREELANCE/OTHER records round-trip
+            // correctly while every legacy line still loads as SALARY.
             String[] f = TextRecordIO.splitFields(line, 14);
             boolean legacy = false;
             if (f == null) {
@@ -64,13 +69,18 @@ public class SalaryDetectionFileStore {
                     return;
                 }
                 long[] txIds = parseIds(f[10]);
-                // Legacy lines either carry 13 fields or a 14th empty field
-                // (the pre-incomeType writer always appended ""); both load
-                // as SALARY.
-                String incomeTypeRaw = legacy
-                        ? SalaryDetection.IncomeType.SALARY.name() : f[12].trim();
-                if (!legacy && incomeTypeRaw.isEmpty()) {
-                    incomeTypeRaw = SalaryDetection.IncomeType.SALARY.name();
+                // IncomeType resolution: a 13-field line's field 12 is
+                // used when it parses as a real IncomeType (current writer
+                // format); empty or unparseable values mean a legacy line
+                // and load as SALARY.
+                String incomeTypeRaw;
+                if (legacy) {
+                    incomeTypeRaw = resolveIncomeType(f[12].trim());
+                } else {
+                    incomeTypeRaw = f[12].trim();
+                    if (incomeTypeRaw.isEmpty()) {
+                        incomeTypeRaw = SalaryDetection.IncomeType.SALARY.name();
+                    }
                 }
                 SalaryDetection detection = new SalaryDetection(
                         account,
@@ -114,6 +124,23 @@ public class SalaryDetectionFileStore {
         long[] exact = new long[count];
         System.arraycopy(ids, 0, exact, 0, count);
         return exact;
+    }
+
+    /**
+     * Resolves a 13-field line's field 12 into an IncomeType. A real
+     * IncomeType name (current writer format) is used as-is; empty or
+     * unparseable values are legacy lines and load as SALARY.
+     */
+    private static String resolveIncomeType(String raw) {
+        if (raw.isEmpty()) {
+            return SalaryDetection.IncomeType.SALARY.name();
+        }
+        for (SalaryDetection.IncomeType type : SalaryDetection.IncomeType.values()) {
+            if (type.name().equals(raw)) {
+                return raw;
+            }
+        }
+        return SalaryDetection.IncomeType.SALARY.name();
     }
 
     private void addInternal(SalaryDetection detection) {
@@ -199,7 +226,7 @@ public class SalaryDetectionFileStore {
 
     /**
      * Confirmed SALARY records only (FREELANCE confirmed records are
-     * excluded from this query by design). Returns the FULL array —
+     * excluded from this query by design). Returns the FULL array â€”
      * stale or same-day paydays are filtered by the engine via
      * {@link SalaryDetection#isEngineEligible}, not here, so stale
      * records stay visible in confirmed data.
@@ -295,6 +322,33 @@ public class SalaryDetectionFileStore {
     public int count() {
         synchronized (lock) {
             return detectionCount;
+        }
+    }
+
+    /**
+     * Deletes every salary detection belonging to the given user â€”
+     * simulator reset support. In-place compaction under the store
+     * lock, one persist; other users' records preserved byte-for-byte.
+     * Returns the number of deleted records.
+     */
+    public int deleteAllByUserId(Long userId) {
+        synchronized (lock) {
+            SalaryDetection[] kept = new SalaryDetection[Math.max(1, detectionCount)];
+            int keptCount = 0;
+            int deleted = 0;
+            for (int i = 0; i < detectionCount; i++) {
+                if (detections[i].getBankAccount().getUser().getId().equals(userId)) {
+                    deleted++;
+                } else {
+                    kept[keptCount++] = detections[i];
+                }
+            }
+            detections = kept;
+            detectionCount = keptCount;
+            if (deleted > 0) {
+                persist();
+            }
+            return deleted;
         }
     }
 

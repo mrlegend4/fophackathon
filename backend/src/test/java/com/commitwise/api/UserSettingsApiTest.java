@@ -1,5 +1,6 @@
-package com.commitwise.api;
+﻿package com.commitwise.api;
 
+import com.commitwise.settings.UserSettingsFileStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,12 +34,21 @@ class UserSettingsApiTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private UserSettingsFileStore settingsStore;
+
     @BeforeEach
     void setUp() throws Exception {
-        // Clear only the settings file so each test starts clean without
-        // touching any other store's data.
+        // Clear only the settings file AND the ids this test class writes
+        // (91-95) from the shared in-memory store, so each test starts
+        // clean without touching other stores' data. The in-memory clear
+        // matters: the shared Spring context loads the file once, so a
+        // file delete alone leaves rows from a previous class/run alive.
         Path file = Path.of("target/api-test-data/user-settings.txt");
         Files.deleteIfExists(file);
+        for (long id = 91L; id <= 95L; id++) {
+            settingsStore.deleteByUserId(id);
+        }
     }
 
     @Test
@@ -47,7 +57,6 @@ class UserSettingsApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userId").value(91))
                 .andExpect(jsonPath("$.minimumSafetyBuffer").doesNotExist())
-                .andExpect(jsonPath("$.monthlySavingsGoal").doesNotExist())
                 .andExpect(jsonPath("$.minimumSafetyBufferConfigured").value(false));
     }
 
@@ -55,7 +64,7 @@ class UserSettingsApiTest {
     void saveAndRetrieveSettings() throws Exception {
         mockMvc.perform(put("/api/user-settings").header(USER_HEADER, "91")
                         .contentType("application/json")
-                        .content("{\"minimumSafetyBuffer\": 500, \"monthlySavingsGoal\": null}"))
+                        .content("{\"minimumSafetyBuffer\": 500}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userId").value(91))
                 .andExpect(jsonPath("$.minimumSafetyBuffer").value(500))
@@ -76,22 +85,38 @@ class UserSettingsApiTest {
 
         mockMvc.perform(put("/api/user-settings").header(USER_HEADER, "92")
                         .contentType("application/json")
-                        .content("{\"minimumSafetyBuffer\": 800, \"monthlySavingsGoal\": 300}"))
+                        .content("{\"minimumSafetyBuffer\": 800}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.minimumSafetyBuffer").value(800))
-                .andExpect(jsonPath("$.monthlySavingsGoal").value(300));
+                .andExpect(jsonPath("$.minimumSafetyBuffer").value(800));
 
         mockMvc.perform(get("/api/user-settings").header(USER_HEADER, "92"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.minimumSafetyBuffer").value(800))
-                .andExpect(jsonPath("$.monthlySavingsGoal").value(300));
+                .andExpect(jsonPath("$.minimumSafetyBuffer").value(800));
+    }
+
+    @Test
+    void legacySavingsGoalFieldIgnoredWhenSent() throws Exception {
+        // Clients that still send the removed monthlySavingsGoal field
+        // are tolerated: the request succeeds, the buffer is saved, the
+        // goal is neither persisted nor returned.
+        mockMvc.perform(put("/api/user-settings").header(USER_HEADER, "95")
+                        .contentType("application/json")
+                        .content("{\"minimumSafetyBuffer\": 400, \"monthlySavingsGoal\": 300}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.minimumSafetyBuffer").value(400))
+                .andExpect(jsonPath("$.monthlySavingsGoal").doesNotExist());
+
+        mockMvc.perform(get("/api/user-settings").header(USER_HEADER, "95"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.minimumSafetyBuffer").value(400))
+                .andExpect(jsonPath("$.monthlySavingsGoal").doesNotExist());
     }
 
     @Test
     void missingBufferRejected() throws Exception {
         mockMvc.perform(put("/api/user-settings").header(USER_HEADER, "91")
                         .contentType("application/json")
-                        .content("{\"monthlySavingsGoal\": 100}"))
+                        .content("{}"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -100,14 +125,6 @@ class UserSettingsApiTest {
         mockMvc.perform(put("/api/user-settings").header(USER_HEADER, "91")
                         .contentType("application/json")
                         .content("{\"minimumSafetyBuffer\": -50}"))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void negativeSavingsGoalRejected() throws Exception {
-        mockMvc.perform(put("/api/user-settings").header(USER_HEADER, "91")
-                        .contentType("application/json")
-                        .content("{\"minimumSafetyBuffer\": 500, \"monthlySavingsGoal\": -100}"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -126,7 +143,7 @@ class UserSettingsApiTest {
     void userIsolation() throws Exception {
         mockMvc.perform(put("/api/user-settings").header(USER_HEADER, "93")
                         .contentType("application/json")
-                        .content("{\"minimumSafetyBuffer\": 700, \"monthlySavingsGoal\": 200}"))
+                        .content("{\"minimumSafetyBuffer\": 700}"))
                 .andExpect(status().isOk());
 
         // User 94 sees the unconfigured state, never user 93's values.

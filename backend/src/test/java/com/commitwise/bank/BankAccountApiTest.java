@@ -185,27 +185,50 @@ class BankAccountApiTest {
     }
 
     @Test
-    void removeUnreferencedAccountReturns204() throws Exception {
+    void removeArchivesAccountReturns204() throws Exception {
         long accountId = connectViaApi("555666777888");
 
         mockMvc.perform(delete("/api/bank-accounts/" + accountId).header(USER_HEADER, OWNER_ID))
                 .andExpect(status().isNoContent());
 
-        assertThat(accounts.findById(accountId)).isNull();
+        // The account disappears from the API list (matched by id, not
+        // by total count — the shared test dir may carry other state).
+        mockMvc.perform(get("/api/bank-accounts").header(USER_HEADER, OWNER_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == " + accountId + ")]").isEmpty());
+        // ...but the record persists internally (archived) so historical
+        // references remain valid. Reconnect is rejected (404).
+        assertThat(accounts.findById(accountId)).isNotNull();
+        assertThat(accounts.findById(accountId).isArchived()).isTrue();
+        mockMvc.perform(post("/api/bank-accounts/" + accountId + "/reconnect")
+                        .header(USER_HEADER, OWNER_ID))
+                .andExpect(status().isNotFound());
     }
 
     @Test
-    void removeReferencedAccountReturns409() throws Exception {
+    void removeReferencedAccountStillSucceeds() throws Exception {
         long accountId = connectViaApi("666777888999");
 
         BankAccount account = accounts.findById(accountId);
-        transactions.save(new Transaction(account, "Merchant", "Food",
+        Transaction tx = transactions.save(new Transaction(account, "Merchant", "Food",
                 new BigDecimal("10"), Transaction.Type.EXPENSE, LocalDate.now()));
+        long txId = tx.getId();
 
         mockMvc.perform(delete("/api/bank-accounts/" + accountId).header(USER_HEADER, OWNER_ID))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value("ACCOUNT_IN_USE"))
-                .andExpect(jsonPath("$.message").isNotEmpty());
+                .andExpect(status().isNoContent());
+
+        // The transaction survives with its original account reference
+        // (the archived account still resolves by id).
+        BankAccount archived = accounts.findById(accountId);
+        Transaction[] visible = transactions.findByAccountsOrderByDateDesc(
+                new BankAccount[] { archived }, 1);
+        assertThat(visible).hasSize(1);
+        assertThat(visible[0].getId()).isEqualTo(txId);
+        assertThat(visible[0].getBankAccount().getId()).isEqualTo(accountId);
+        // And the account is gone from the list (matched by id).
+        mockMvc.perform(get("/api/bank-accounts").header(USER_HEADER, OWNER_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == " + accountId + ")]").isEmpty());
     }
 
     @Test

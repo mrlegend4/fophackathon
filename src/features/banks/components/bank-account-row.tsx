@@ -121,7 +121,7 @@ export function BankAccountRow({
                   aria-expanded={menuOpen}
                   disabled={mutating}
                   onClick={() => setMenuOpen((open) => !open)}
-                  className="flex h-9 min-w-9 items-center justify-center rounded-md border border-line-strong bg-white text-navy transition-colors hover:bg-faint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo disabled:pointer-events-none disabled:opacity-50"
+                  className="flex h-11 min-w-11 items-center justify-center rounded-md border border-line-strong bg-white text-navy transition-colors hover:bg-faint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo disabled:pointer-events-none disabled:opacity-50"
                 >
                   <MoreDotsIcon size={16} />
                 </button>

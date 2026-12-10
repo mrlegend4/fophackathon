@@ -10,7 +10,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -392,6 +394,50 @@ public class SalaryDetectionService {
     public SalaryDetection[] findPending(Long userId) {
         return detectionStore.findByUserAndStatusOrderByDateDesc(
                 userId, SalaryDetection.Status.PENDING_CONFIRMATION);
+    }
+
+    /**
+     * Confirms a pending detection with the SAME validation chain the
+     * HTTP API enforces (status, duplicate confirmed employer, MAX
+     * confirmed SALARY records) — service-level so admin simulator flows
+     * share one implementation. Caller must verify ownership first.
+     */
+    public SalaryDetection confirm(Long userId, SalaryDetection detection) {
+        if (detection.getStatus() != SalaryDetection.Status.PENDING_CONFIRMATION) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Salary detection " + detection.getId() + " is already "
+                    + detection.statusLabel());
+        }
+        if (detectionStore.existsConfirmedForUserAndEmployerIgnoring(
+                userId, detection.getEmployer(), detection.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A confirmed salary for " + detection.getEmployer()
+                    + " already exists for this user");
+        }
+        if (detectionStore.countConfirmedSalariesForUser(userId)
+                >= SalaryDetectionFileStore.MAX_CONFIRMED_SALARIES) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cannot confirm more than "
+                    + SalaryDetectionFileStore.MAX_CONFIRMED_SALARIES
+                    + " salary records");
+        }
+        detection.confirm();
+        return detectionStore.save(detection);
+    }
+
+    /** Caller must verify ownership; rejects non-pending records. */
+    public void dismiss(Long userId, SalaryDetection detection) {
+        if (detection.getStatus() == SalaryDetection.Status.CONFIRMED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Salary detection " + detection.getId()
+                    + " is already confirmed and cannot be dismissed");
+        }
+        if (detection.getStatus() == SalaryDetection.Status.DISMISSED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Salary detection " + detection.getId() + " is already dismissed");
+        }
+        detection.dismiss();
+        detectionStore.save(detection);
     }
 
     /** Only confirmed salary records — the sole input for future financial

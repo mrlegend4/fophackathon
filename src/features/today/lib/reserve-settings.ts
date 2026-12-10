@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -10,22 +10,18 @@ import {
 // Reserve settings for Safe to Spend, persisted through the real
 // user-settings API (GET on mount, PUT on save). minimumSafetyBuffer is
 // the minimum reserve the user wants untouched overall — S in the Daily
-// Safe to Spend formula and required by the engine. monthlySavingsGoal is
-// a separate, optional monthly target; it never substitutes for the
-// buffer. All financial calculation stays in the Java backend; these
-// values change no displayed financial figure on the frontend.
+// Safe to Spend formula and required by the engine. All financial
+// calculation stays in the Java backend; this value changes no
+// displayed financial figure on the frontend.
 
 export interface ReserveSettings {
   /** RM the user wants to keep untouched overall (not per account). Null
    *  until the user sets one — never silently defaulted. */
   minimumSafetyBuffer: number | null;
-  /** RM the user aims to save each month. Optional: null means skipped. */
-  monthlySavingsGoal: number | null;
 }
 
 export const EMPTY_RESERVE_SETTINGS: ReserveSettings = {
   minimumSafetyBuffer: null,
-  monthlySavingsGoal: null,
 };
 
 export interface ReserveSettingsState {
@@ -37,8 +33,7 @@ export interface ReserveSettingsState {
   /** True while a PUT is in flight. */
   saving: boolean;
   setMinimumSafetyBuffer: (amount: number | null) => void;
-  setMonthlySavingsGoal: (amount: number | null) => void;
-  /** Persists both settings; the displayed settings update only after a
+  /** Persists the settings; the displayed settings update only after a
    *  successful backend response. Rejects with ApiError on failure (the
    *  saved state stays unchanged). */
   saveSettings: (next: ReserveSettings) => Promise<void>;
@@ -65,7 +60,6 @@ export function useReserveSettings(): ReserveSettingsState {
         if (cancelled) return;
         setSettings({
           minimumSafetyBuffer: loaded.minimumSafetyBuffer,
-          monthlySavingsGoal: loaded.monthlySavingsGoal,
         });
         setError(null);
       })
@@ -89,10 +83,6 @@ export function useReserveSettings(): ReserveSettingsState {
     setSettings((prev) => ({ ...prev, minimumSafetyBuffer: amount }));
   }, []);
 
-  const setMonthlySavingsGoal = useCallback((amount: number | null) => {
-    setSettings((prev) => ({ ...prev, monthlySavingsGoal: amount }));
-  }, []);
-
   const saveSettings = useCallback(async (next: ReserveSettings) => {
     if (next.minimumSafetyBuffer === null) {
       // The backend requires the buffer; mirror its validation
@@ -110,12 +100,10 @@ export function useReserveSettings(): ReserveSettingsState {
       // The backend response is the authority: update the displayed
       // settings only after it succeeds.
       const saved = await updateUserSettings({
-        minimumSafetyBuffer: next.minimumSafetyBuffer,
-        monthlySavingsGoal: next.monthlySavingsGoal,
+        minimumSafetyBuffer: next.minimumSafetyBuffer
       });
       setSettings({
-        minimumSafetyBuffer: saved.minimumSafetyBuffer,
-        monthlySavingsGoal: saved.monthlySavingsGoal,
+        minimumSafetyBuffer: saved.minimumSafetyBuffer
       });
     } finally {
       setSaving(false);
@@ -131,7 +119,6 @@ export function useReserveSettings(): ReserveSettingsState {
     error,
     saving,
     setMinimumSafetyBuffer,
-    setMonthlySavingsGoal,
     saveSettings,
   };
 }

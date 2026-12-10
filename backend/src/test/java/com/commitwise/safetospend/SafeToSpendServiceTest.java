@@ -1,4 +1,4 @@
-package com.commitwise.safetospend;
+﻿package com.commitwise.safetospend;
 
 import com.commitwise.bank.BankAccount;
 import com.commitwise.bank.BankAccountFileStore;
@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Stage 3d: SafeToSpendService orchestration — validation ladder with the
+ * Stage 3d: SafeToSpendService orchestration â€” validation ladder with the
  * approved precedence, salary eligibility via the single predicate, the
  * mandatory 5-argument projection factory, calculator delegation, purchase
  * validation, user isolation, and no data mutation. Deterministic Clock;
@@ -90,7 +90,7 @@ class SafeToSpendServiceTest {
                 new BigDecimal("12450.80"), true));
         gxbank = bankAccounts.save(new BankAccount(user, "GXBank", "**** 2", "Main",
                 new BigDecimal("6320.42"), true));
-        settings.save(new UserSettings(user.getId(), new BigDecimal("500.00"), null));
+        settings.save(new UserSettings(user.getId(), new BigDecimal("500.00")));
         addSalary("Main Employer", TODAY.plusDays(20), "4000.00");
     }
 
@@ -213,7 +213,7 @@ class SafeToSpendServiceTest {
         SalaryDetectionService salaries = new SalaryDetectionService(accounts, txStore,
                 salaryStore, new IncomeAnalysisService(), null, new ObjectMapper());
         UserSettingsFileStore otherSettings = new UserSettingsFileStore(other.toString());
-        otherSettings.save(new UserSettings(u.getId(), new BigDecimal("100"), null));
+        otherSettings.save(new UserSettings(u.getId(), new BigDecimal("100")));
         SafeToSpendService svc = new SafeToSpendService(accounts,
                 commitmentStore(other.toString(), users, accounts), salaries,
                 otherSettings, FIXED_CLOCK);
@@ -242,7 +242,7 @@ class SafeToSpendServiceTest {
         SalaryDetectionService salaries = new SalaryDetectionService(accounts, txStore,
                 salaryStore, new IncomeAnalysisService(), null, new ObjectMapper());
         UserSettingsFileStore otherSettings = new UserSettingsFileStore(other.toString());
-        otherSettings.save(new UserSettings(u.getId(), new BigDecimal("100"), null));
+        otherSettings.save(new UserSettings(u.getId(), new BigDecimal("100")));
         SafeToSpendService svc = new SafeToSpendService(accounts,
                 commitmentStore(other.toString(), users, accounts), salaries,
                 otherSettings, FIXED_CLOCK);
@@ -310,12 +310,12 @@ class SafeToSpendServiceTest {
         SalaryDetectionService salaries = new SalaryDetectionService(accounts, txStore,
                 salaryStore, new IncomeAnalysisService(), null, new ObjectMapper());
         UserSettingsFileStore otherSettings = new UserSettingsFileStore(other.toString());
-        otherSettings.save(new UserSettings(u.getId(), new BigDecimal("500"), null));
+        otherSettings.save(new UserSettings(u.getId(), new BigDecimal("500")));
         CommitmentFileStore otherCommitments = commitmentStore(other.toString(), users, accounts);
         SafeToSpendService svc = new SafeToSpendService(accounts,
                 otherCommitments, salaries, otherSettings, FIXED_CLOCK);
 
-        // Commitment on day 35 (beyond snapshots, before payday) — saved
+        // Commitment on day 35 (beyond snapshots, before payday) â€” saved
         // through the SAME store instance the service reads.
         CommitmentDetectionFileStore detectionStore =
                 new CommitmentDetectionFileStore(other.toString(), accounts);
@@ -381,7 +381,7 @@ class SafeToSpendServiceTest {
 
     @Test
     void missingSettingsBufferRejected() {
-        settings.save(new UserSettings(user.getId(), null, null));
+        settings.save(new UserSettings(user.getId(), null));
         assertThatThrownBy(() -> service.getCurrentDss(user.getId()))
                 .satisfies(e -> assertThat(((SafeToSpendConfigurationException) e)
                         .getReason()).isEqualTo(Reason.SETTINGS_REQUIRED));

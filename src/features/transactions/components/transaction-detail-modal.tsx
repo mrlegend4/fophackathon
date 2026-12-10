@@ -1,35 +1,39 @@
 "use client";
 
-import { useEffect } from "react";
-import type { Transaction } from "../data/mock-transactions";
-import { fullDateFor } from "../data/mock-transactions";
+import type { TransactionDto } from "../lib/api";
 import { formatRm } from "@/lib/format";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/button";
 import { XIcon } from "@/components/icons";
 
-const TYPE_LABEL: Record<Transaction["type"], string> = {
-  income: "Income",
-  expense: "Expense",
-  transfer: "Transfer (own account)",
+const TYPE_LABEL: Record<TransactionDto["type"], string> = {
+  INCOME: "Income",
+  EXPENSE: "Expense",
+  TRANSFER: "Transfer (own account)",
 };
+
+/** Formats an ISO transaction date for display — calendar semantics,
+ *  no timezone shifting, no fabricated time of day. */
+function formatIsoDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-MY", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(year, month - 1, day));
+}
 
 export function TransactionDetailModal({
   transaction,
-  today,
   onClose,
 }: {
-  transaction: Transaction | null;
-  today: Date | null;
+  transaction: TransactionDto | null;
   onClose: () => void;
 }) {
-  // Remount focus management when a new transaction opens.
-  useEffect(() => {}, [transaction]);
-
   if (!transaction) return null;
 
-  const isIncome = transaction.type === "income";
-  const isTransfer = transaction.type === "transfer";
+  const isIncome = transaction.type === "INCOME";
+  const isTransfer = transaction.type === "TRANSFER";
 
   return (
     <Modal
@@ -79,53 +83,32 @@ export function TransactionDetailModal({
           </div>
           <div>
             <dt className="text-xs font-medium uppercase tracking-wide text-muted">
-              Originating bank
-            </dt>
-            <dd className="mt-1 text-sm text-navy">{transaction.bank}</dd>
-          </div>
-          <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-muted">
               Date
             </dt>
             <dd className="mt-1 text-sm text-navy">
-              {today
-                ? fullDateFor(transaction.daysAgo, today)
-                : `${transaction.daysAgo} days ago`}
+              {formatIsoDate(transaction.transactionDate)}
             </dd>
           </div>
           <div>
             <dt className="text-xs font-medium uppercase tracking-wide text-muted">
-              Time
+              Originating bank
             </dt>
-            <dd className="mt-1 text-sm tabular-nums text-navy">
-              {transaction.time}
-            </dd>
+            <dd className="mt-1 text-sm text-navy">{transaction.bankName}</dd>
           </div>
           <div>
             <dt className="text-xs font-medium uppercase tracking-wide text-muted">
-              Reference
+              Account
             </dt>
-            <dd className="mt-1 text-sm text-navy">{transaction.reference}</dd>
-          </div>
-          <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-muted">
-              Status
-            </dt>
-            <dd className="mt-1">
-              <span className="rounded-full bg-[#0E9F6E]/10 px-2.5 py-0.5 text-xs font-semibold text-[#0B7A57]">
-                Completed
-              </span>
+            <dd className="mt-1 text-sm text-navy">
+              {transaction.maskedAccountNumber}
             </dd>
           </div>
-          {transaction.note && (
-            <div className="sm:col-span-2">
-              <dt className="text-xs font-medium uppercase tracking-wide text-muted">
-                Notes
-              </dt>
-              <dd className="mt-1 text-sm text-navy">{transaction.note}</dd>
-            </div>
-          )}
         </dl>
+
+        <p className="mt-4 text-[12px] leading-4 text-muted">
+          Historical records stay linked to their original account, even
+          after that account is disconnected or removed.
+        </p>
       </div>
 
       <div className="flex justify-end border-t border-line px-5 py-4">

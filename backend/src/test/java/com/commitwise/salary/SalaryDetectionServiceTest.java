@@ -260,6 +260,62 @@ class SalaryDetectionServiceTest {
     }
 
     @Test
+    void freelanceIncomeTypeSurvivesRestart() {
+        LocalDate today = LocalDate.now();
+        addIncome(maybank, "Acme Client", "1200", Transaction.Type.INCOME,
+                today.minusDays(1), today.minusMonths(1).minusDays(1),
+                today.minusMonths(2).minusDays(1));
+        long[] ids = idsOf("Acme Client", maybank);
+        when(gemini.generateJson(anyString(), anyString()))
+                .thenReturn(geminiResponse("Acme Client", ids, null, false, "FREELANCE"));
+
+        SalaryDetection created = detectionService.runDetection(user.getId()).created()[0];
+        created.confirm();
+        detectionStore.save(created);
+        assertThat(created.getIncomeType())
+                .isEqualTo(SalaryDetection.IncomeType.FREELANCE);
+
+        // The current writer emits 13-field lines with incomeType at field
+        // 12; the loader must trust a real IncomeType there instead of
+        // falling back to the legacy SALARY default.
+        SalaryDetectionFileStore restarted =
+                new SalaryDetectionFileStore(tempDir.toString(), bankAccountStore);
+        assertThat(restarted.count()).isEqualTo(1);
+        assertThat(restarted.findById(created.getId()).getIncomeType())
+                .isEqualTo(SalaryDetection.IncomeType.FREELANCE);
+    }
+
+    @Test
+    void legacyEmptyIncomeTypeFieldLoadsAsSalary() {
+        LocalDate today = LocalDate.now();
+        addIncome(maybank, "Salary Credit", "4000", Transaction.Type.INCOME,
+                today.minusDays(1), today.minusMonths(1).minusDays(1),
+                today.minusMonths(2).minusDays(1));
+        long[] ids = idsOf("Salary Credit", maybank);
+        when(gemini.generateJson(anyString(), anyString()))
+                .thenReturn(geminiResponse("Salary Credit", ids, null, true, "SALARY"));
+
+        SalaryDetection created = detectionService.runDetection(user.getId()).created()[0];
+        created.confirm();
+        detectionStore.save(created);
+
+        // Rewrite the record as a legacy 13-field line with an EMPTY
+        // incomeType field: must still load as SALARY.
+        try {
+            Path file = tempDir.resolve("salary-detections.txt");
+            String content = Files.readString(file);
+            String legacy = content.replace("|CONFIRMED|SALARY", "|CONFIRMED|");
+            Files.writeString(file, legacy);
+            SalaryDetectionFileStore restarted =
+                    new SalaryDetectionFileStore(tempDir.toString(), bankAccountStore);
+            assertThat(restarted.findById(created.getId()).getIncomeType())
+                    .isEqualTo(SalaryDetection.IncomeType.SALARY);
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
     void throwsWhenHistoryIsInsufficient() {
         addIncome(maybank, "Salary Credit", "4000", Transaction.Type.INCOME, LocalDate.now().minusDays(2));
 

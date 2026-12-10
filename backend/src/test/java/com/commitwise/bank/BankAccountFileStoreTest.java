@@ -165,13 +165,15 @@ class BankAccountFileStoreTest {
         String line = Files.readAllLines(tempDir.resolve("bank-accounts.txt")).get(0);
         // limit -1 keeps the trailing empty fingerprint field.
         String[] f = line.split("\\|", -1);
-        // Current format: id|user|bank|maskedNumber|type|holder|balance|connected|fingerprint
-        assertThat(f.length).isEqualTo(9);
+        // Current format:
+        // id|user|bank|maskedNumber|type|holder|balance|connected|fingerprint|archived
+        assertThat(f.length).isEqualTo(10);
         assertThat(f[4]).isEqualTo("Savings");
         assertThat(f[5]).isEqualTo(user1.getDisplayName());
         assertThat(f[6]).isEqualTo("12450.80");
         assertThat(f[7]).isEqualTo("true");
         assertThat(f[8]).isEmpty();
+        assertThat(f[9]).isEqualTo("false");
     }
 
     // ---- Demo migration ----

@@ -139,7 +139,7 @@ export function CommitmentDetailModal({
                     <span className="text-sm font-semibold tabular-nums text-navy">
                       {formatRm(entry.amount)}
                     </span>
-                    <span className="rounded-full bg-[#0E9F6E]/10 px-2 py-0.5 text-[11px] font-semibold text-[#0B7A57]">
+                    <span className="rounded-full bg-[#0E9F6E]/10 px-2 py-0.5 text-[12px] font-semibold text-[#0B7A57]">
                       {entry.status}
                     </span>
                   </span>

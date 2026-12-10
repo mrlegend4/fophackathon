@@ -36,7 +36,7 @@ export function OnboardingModal({ open, onSkip }: OnboardingModalProps) {
               router.push("/accounts");
             }}
           >
-            Connect Bank Account
+            Connect Financial Account
           </Button>
         </div>
       </div>

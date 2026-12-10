@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import type { BankAccount as ApiBankAccount } from "../lib/api";
-import { BankApiError } from "../lib/api";
 import { useBanks } from "../lib/use-banks";
 import { Button } from "@/components/button";
 import { PlusIcon, InfoIcon, ChevronDownIcon } from "@/components/icons";
@@ -35,33 +34,16 @@ export function MyBanks() {
   const [connectOpen, setConnectOpen] = useState(false);
   const [detailsAccountId, setDetailsAccountId] = useState<number | null>(null);
   const [sortOrder, setSortOrder] = useState<SortOrder>("latest");
-  // Confirmation dialog state for the destructive Remove action.
+  // Confirmation dialog state for the destructive actions: the API is
+  // called only after the user confirms.
   const [removingAccount, setRemovingAccount] = useState<ApiBankAccount | null>(null);
   const [removeSubmitting, setRemoveSubmitting] = useState(false);
-  // Success feedback for lifecycle actions (aria-live polite).
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [disconnectingAccount, setDisconnectingAccount] = useState<ApiBankAccount | null>(null);
+  const [disconnectSubmitting, setDisconnectSubmitting] = useState(false);
+  // Error feedback for failed API requests and failed list refreshes —
+  // always visible, never swallowed. Successful operations just refresh
+  // the list (no notification UI).
   const [actionError, setActionError] = useState<string | null>(null);
-  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (noticeTimer.current !== null) {
-        clearTimeout(noticeTimer.current);
-        noticeTimer.current = null;
-      }
-    };
-  }, []);
-
-  const showNotice = (message: string) => {
-    if (noticeTimer.current !== null) {
-      clearTimeout(noticeTimer.current);
-    }
-    setActionNotice(message);
-    noticeTimer.current = setTimeout(() => {
-      noticeTimer.current = null;
-      setActionNotice(null);
-    }, 4000);
-  };
 
   // Backend truth only: connected accounts with a configured balance.
   const connectedAccounts = useMemo(
@@ -94,37 +76,40 @@ export function MyBanks() {
   );
 
   const handleConnectSuccess = () => {
+    // Success just refreshes the list (the store did); no notification.
     setConnectOpen(false);
-    showNotice("Account connected. It now appears in your accounts list.");
   };
 
-  const handleDisconnect = (id: number) => {
+  const handleDisconnectRequest = (id: number) => {
+    // Open the confirmation dialog; the API runs only after confirmation.
     setActionError(null);
-    disconnect(id)
-      .then(({ result, listRefreshed }) => {
-        showNotice(
-          listRefreshed
-            ? "Account disconnected. It is excluded from Safe to Spend but its record is retained."
-            : `${result.bankName} ${result.maskedAccountNumber} disconnected on the backend, but the account list could not be refreshed — use Try again above.`
-        );
+    const account = accounts.find((a) => a.id === id) ?? null;
+    setDisconnectingAccount(account);
+  };
+
+  const handleDisconnectConfirmed = () => {
+    if (!disconnectingAccount || disconnectSubmitting) return;
+    setDisconnectSubmitting(true);
+    setActionError(null);
+    disconnect(disconnectingAccount.id)
+      .then(() => {
+        // Success: dialog closes; the store already refreshed the list.
+        setDisconnectingAccount(null);
       })
       .catch((err: unknown) => {
+        setDisconnectingAccount(null);
         setActionError(
           err instanceof Error ? err.message : "Disconnect failed. Try again."
         );
+      })
+      .finally(() => {
+        setDisconnectSubmitting(false);
       });
   };
 
   const handleReconnect = (id: number) => {
     setActionError(null);
     reconnect(id)
-      .then(({ result, listRefreshed }) => {
-        showNotice(
-          listRefreshed
-            ? `${result.bankName} ${result.maskedAccountNumber} reconnected.`
-            : `${result.bankName} ${result.maskedAccountNumber} reconnected on the backend, but the account list could not be refreshed — use Try again above.`
-        );
-      })
       .catch((err: unknown) => {
         setActionError(
           err instanceof Error ? err.message : "Reconnect failed. Try again."
@@ -137,23 +122,17 @@ export function MyBanks() {
     setRemoveSubmitting(true);
     setActionError(null);
     remove(removingAccount.id)
-      .then(({ listRefreshed }) => {
+      .then(() => {
+        // Success: dialog closes; the store already refreshed the list.
         setRemovingAccount(null);
-        showNotice(
-          listRefreshed
-            ? "Account removed."
-            : "Account removed on the backend, but the account list could not be refreshed — use Try again above."
-        );
       })
       .catch((err: unknown) => {
-        // 409 ACCOUNT_IN_USE keeps the card: the account is referenced
-        // by transaction or historical records and cannot be removed.
+        // Remove archives on the backend; other failures (network, auth)
+        // surface honestly and the card stays.
         const message =
-          err instanceof BankApiError && err.code === "ACCOUNT_IN_USE"
-            ? `${removingAccount.bankName} ${removingAccount.maskedAccountNumber} cannot be removed: it is referenced by transaction or historical records (commitments, salary or transactions).`
-            : err instanceof Error
-              ? err.message
-              : "Remove failed. Try again.";
+          err instanceof Error
+            ? err.message
+            : "Remove failed. Try again.";
         setRemovingAccount(null);
         setActionError(message);
       })
@@ -163,8 +142,8 @@ export function MyBanks() {
   };
 
   return (
-    <div className="min-h-dvh bg-canvas pb-20 md:pb-0">
-      <AppHeader onNotifications={() => {}} />
+    <div className="min-h-dvh bg-canvas pb-24 md:pb-8">
+      <AppHeader />
 
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-8">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -173,7 +152,8 @@ export function MyBanks() {
               Accounts
             </h1>
             <p className="mt-1 text-sm text-muted">
-              Manage the bank accounts you have connected to CommitWise.
+              Manage the bank, e-wallet and payment-network accounts you have
+              connected to CommitWise.
             </p>
           </div>
           <Button
@@ -182,7 +162,7 @@ export function MyBanks() {
             icon={<PlusIcon size={14} />}
             className="sm:shrink-0"
           >
-            Connect bank
+            Connect account
           </Button>
         </div>
 
@@ -269,9 +249,9 @@ export function MyBanks() {
                 No accounts connected
               </p>
               <p className="mt-1 max-w-sm text-xs leading-5 text-muted">
-                Connect your first bank account to start tracking balances
-                and commitments. You can connect multiple accounts from the
-                same bank.
+                Connect your first bank, e-wallet or payment-network account
+                to start tracking balances and commitments. You can connect
+                multiple accounts from the same provider.
               </p>
               <Button
                 variant="primary"
@@ -289,7 +269,7 @@ export function MyBanks() {
                   key={account.id}
                   account={account}
                   mutating={isMutating(account.id)}
-                  onDisconnect={handleDisconnect}
+                  onDisconnect={handleDisconnectRequest}
                   onReconnect={handleReconnect}
                   onRemove={(id) => {
                     const victim = accounts.find((a) => a.id === id) ?? null;
@@ -310,19 +290,13 @@ export function MyBanks() {
           </span>
           <p className="text-xs leading-5 text-muted">
             Demo integrations: these account connections are simulated for
-            the hackathon prototype. No real bank APIs are connected, no
-            bank login is involved, and balances are manually entered demo
-            data — not verified by a bank.
+            the hackathon prototype. No real bank, e-wallet or payment
+            network APIs are connected, no account login is involved, and
+            balances are manually entered demo data — not verified by any
+            provider.
           </p>
         </div>
 
-        <div aria-live="polite" role="status">
-          {actionNotice && (
-            <p className="mt-4 rounded-lg border border-[#0E9F6E]/30 bg-[#0E9F6E]/5 px-4 py-3 text-sm text-[#0B7A57]">
-              {actionNotice}
-            </p>
-          )}
-        </div>
         {actionError && (
           <p
             role="alert"
@@ -354,11 +328,64 @@ export function MyBanks() {
         onConfirm={handleRemoveConfirmed}
         onCancel={() => setRemovingAccount(null)}
       />
+
+      <DisconnectAccountDialog
+        account={disconnectingAccount}
+        submitting={disconnectSubmitting}
+        onConfirm={handleDisconnectConfirmed}
+        onCancel={() => setDisconnectingAccount(null)}
+      />
     </div>
   );
 }
 
-// Explicit confirmation for the destructive Remove action.
+// Confirmation before disconnecting: the API runs only after the user
+// confirms. The account stays listed — only its Safe to Spend
+// contribution stops.
+function DisconnectAccountDialog({
+  account,
+  submitting,
+  onConfirm,
+  onCancel,
+}: {
+  account: ApiBankAccount | null;
+  submitting: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Modal
+      open={!!account}
+      onClose={submitting ? () => {} : onCancel}
+      title="Disconnect account"
+    >
+      {account && (
+        <div className="p-5 sm:p-6">
+          <h2 className="text-lg font-semibold text-navy">
+            Disconnect this account?
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-[#425466]">
+            This account will remain in your Accounts list, but its balance
+            will no longer be included in Safe to Spend calculations. You
+            can reconnect it later without entering the details again.
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="secondary" onClick={onCancel} disabled={submitting}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={onConfirm} disabled={submitting}>
+              {submitting ? "Disconnecting…" : "Disconnect Account"}
+            </Button>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+// Explicit confirmation for the destructive Remove action. The API runs
+// only after confirmation; historical transactions are preserved by the
+// backend's archival semantics.
 function RemoveAccountDialog({
   account,
   submitting,
@@ -378,18 +405,19 @@ function RemoveAccountDialog({
     >
       {account && (
         <div className="p-5 sm:p-6">
-          <h2 className="text-lg font-semibold text-navy">Remove account?</h2>
+          <h2 className="text-lg font-semibold text-navy">Remove this account?</h2>
           <p className="mt-2 text-sm leading-6 text-[#425466]">
-            This permanently removes {account.bankName}{" "}
-            {account.maskedAccountNumber} from CommitWise. Accounts with
-            transaction history cannot be removed.
+            This account will disappear from your Accounts list. Its
+            historical transactions will be preserved. If you connect the
+            same bank account again later, you will need to enter its
+            details again.
           </p>
           <div className="mt-5 flex justify-end gap-2">
             <Button variant="secondary" onClick={onCancel} disabled={submitting}>
               Cancel
             </Button>
             <Button variant="danger" onClick={onConfirm} disabled={submitting}>
-              {submitting ? "Removing…" : "Remove"}
+              {submitting ? "Removing…" : "Remove Account"}
             </Button>
           </div>
         </div>

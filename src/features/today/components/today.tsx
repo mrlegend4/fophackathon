@@ -31,7 +31,7 @@ export function Today() {
 
   return (
     <div className="min-h-dvh bg-canvas pb-24 md:pb-8">
-      <AppHeader onNotifications={() => {}} />
+      <AppHeader />
 
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-8">
         <h1 className="text-xl font-bold tracking-tight text-navy sm:text-2xl">

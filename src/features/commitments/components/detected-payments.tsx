@@ -71,14 +71,14 @@ export function DetectedPaymentItem({
           <button
             type="button"
             onClick={() => onConfirm(payment)}
-            className="inline-flex min-h-[34px] items-center rounded-md border border-transparent bg-indigo px-3.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-hover active:bg-indigo-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
+            className="inline-flex min-h-[44px] items-center rounded-md border border-transparent bg-indigo px-4 text-xs font-semibold text-white transition-colors hover:bg-indigo-hover active:bg-indigo-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
           >
             Confirm
           </button>
           <button
             type="button"
             onClick={() => onDismiss(payment)}
-            className="inline-flex min-h-[34px] items-center rounded-md border border-indigo/40 bg-white px-3.5 text-xs font-semibold text-indigo-pressed transition-colors hover:bg-indigo/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
+            className="inline-flex min-h-[44px] items-center rounded-md border border-indigo/40 bg-white px-4 text-xs font-semibold text-indigo-pressed transition-colors hover:bg-indigo/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
           >
             Dismiss
           </button>

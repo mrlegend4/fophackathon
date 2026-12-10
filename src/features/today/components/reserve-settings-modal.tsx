@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, type FormEvent } from "react";
 import { Modal } from "@/components/modal";
@@ -25,10 +25,8 @@ interface ReserveSettingsModalProps {
 
 /**
  * Edit modal for the reserve settings, persisted via the user-settings
- * API. Explains the difference between the two settings: the buffer is
- * the minimum reserve for the user's overall finances (S in the Safe to
- * Spend formula, required); the savings goal is money they hope to set
- * aside across a month (optional, never a substitute). The modal stays
+ * API. The buffer is the minimum reserve for the user's overall
+ * finances (S in the Safe to Spend formula, required). The modal stays
  * open on a failed save and shows the backend's message; it closes only
  * after a successful save. Submission is disabled while saving to
  * prevent duplicate requests.
@@ -95,11 +93,6 @@ function ReserveSettingsForm({
       ? ""
       : settings.minimumSafetyBuffer.toString()
   );
-  const [goalValue, setGoalValue] = useState(
-    settings.monthlySavingsGoal === null
-      ? ""
-      : settings.monthlySavingsGoal.toString()
-  );
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (event: FormEvent) => {
@@ -117,21 +110,11 @@ function ReserveSettingsForm({
       }
       minimumSafetyBuffer = buffer.amount;
     }
-    // Monthly Savings Goal is optional: empty means skipped.
-    let monthlySavingsGoal: number | null = null;
-    if (goalValue.trim() !== "") {
-      const goal = parseRmAmount(goalValue);
-      if (!goal.ok) {
-        setError(`Monthly savings goal: ${goal.error}`);
-        return;
-      }
-      monthlySavingsGoal = goal.amount;
-    }
     setError(null);
     try {
       // Stays open and shows the error when the backend rejects the save;
       // the saved state only changes after success (the hook owns that).
-      await onSave({ minimumSafetyBuffer, monthlySavingsGoal });
+      await onSave({ minimumSafetyBuffer });
       onCancel(); // close only after a successful save
     } catch (err) {
       setError(
@@ -146,7 +129,7 @@ function ReserveSettingsForm({
     <form onSubmit={handleSubmit} className="px-5 py-4" noValidate>
       {loading ? (
         <p className="py-6 text-center text-sm text-muted">
-          Loading your reserve settings…
+          Loading your reserve settingsâ€¦
         </p>
       ) : (
         <>
@@ -161,7 +144,7 @@ function ReserveSettingsForm({
             <p className="mt-0.5 text-xs leading-5 text-muted">
               The minimum amount of money you want to keep untouched for
               financial security. This is a reserve for your overall
-              finances — not a separate reserve for every bank account.
+              finances â€” not a separate reserve for every bank account.
             </p>
             <input
               id="reserve-buffer-input"
@@ -181,41 +164,6 @@ function ReserveSettingsForm({
             </p>
           </div>
 
-          {/* Monthly Savings Goal — visually distinct: separated, optional. */}
-          <div className="mt-5 border-t border-line pt-5">
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor="reserve-goal-input"
-                className="block text-xs font-medium text-[#425466]"
-              >
-                Monthly savings goal
-              </label>
-              <span className="inline-flex items-center rounded-full bg-faint px-2 py-0.5 text-[11px] font-medium text-muted">
-                Optional
-              </span>
-            </div>
-            <p className="mt-0.5 text-xs leading-5 text-muted">
-              How much you aim to save each month — money you hope to set
-              aside, not a minimum you must keep. Different from the safety
-              buffer above.
-            </p>
-            <input
-              id="reserve-goal-input"
-              type="text"
-              inputMode="decimal"
-              value={goalValue}
-              onChange={(event) => setGoalValue(event.target.value)}
-              placeholder="e.g. 300"
-              className="mt-1.5 min-h-[40px] w-full rounded-lg border border-line-strong bg-white px-3.5 text-sm tabular-nums text-navy placeholder:text-muted focus:border-indigo focus:outline-2 focus:outline-offset-1 focus:outline-indigo sm:w-48"
-            />
-            <p className="mt-1.5 text-xs text-muted">
-              {settings.monthlySavingsGoal !== null
-                ? `Currently ${formatRm(settings.monthlySavingsGoal)}. `
-                : "Skipped — safe to spend works without it. "}
-              Leave empty to skip.
-            </p>
-          </div>
-
           {error && (
             <p role="alert" className="mt-4 text-sm text-[#CD3D64]">
               {error}
@@ -232,7 +180,7 @@ function ReserveSettingsForm({
               Cancel
             </Button>
             <Button variant="primary" type="submit" disabled={saving}>
-              {saving ? "Saving…" : "Save settings"}
+              {saving ? "Savingâ€¦" : "Save settings"}
             </Button>
           </div>
 

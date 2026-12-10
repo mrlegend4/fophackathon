@@ -1,12 +1,15 @@
 "use client";
 
 import { ClockIcon } from "@/components/icons";
+import { formatRm } from "@/lib/format";
 import { useSafeToSpend } from "../lib/use-safe-to-spend";
 
-// Next payday from the Java Safe to Spend engine's response — the same
-// single GET /api/safetospend the hero uses (no second request). The
-// backend does not return the salary amount, so none is displayed; the
-// payday date is never derived from transaction history here.
+// Next payday and the income expected on it — both from the Java Safe to
+// Spend engine's response (the same single GET /api/safetospend the hero
+// uses; no second request). expectedIncomeOnNextPayday is computed in
+// Java from the same eligibility-filtered salary array that selected the
+// payday: the sum of eligible salaries whose payday equals the next
+// payday. The date and amount are never derived in TypeScript.
 export function NextPayday() {
   const { data, loading, configError, error } = useSafeToSpend();
 
@@ -72,6 +75,18 @@ export function NextPayday() {
       <p className="mt-3 text-lg font-bold tabular-nums text-navy">
         {data.nextPayday}
       </p>
+      {data.expectedIncomeOnNextPayday !== null &&
+        data.expectedIncomeOnNextPayday !== undefined && (
+          <div className="mt-2 rounded-lg border border-[#C9DCF0] bg-[#E8F0FA] px-3.5 py-2.5">
+            <p className="text-xs text-[#1D4E89]">Expected income</p>
+            <p className="mt-0.5 text-base font-bold tabular-nums text-[#0B7A57]">
+              {formatRm(data.expectedIncomeOnNextPayday)}
+            </p>
+            <p className="mt-0.5 text-[12px] text-[#4F5B76]">
+              From your confirmed salary due on this payday.
+            </p>
+          </div>
+        )}
       <p className="mt-1 text-xs text-muted">
         From your confirmed salary&apos;s next expected payday.
       </p>

@@ -1,4 +1,4 @@
-package com.commitwise.detection;
+﻿package com.commitwise.detection;
 
 import com.commitwise.bank.BankAccount;
 import com.commitwise.bank.BankAccountFileStore;
@@ -198,6 +198,33 @@ public class CommitmentDetectionFileStore {
     public int count() {
         synchronized (lock) {
             return detectionCount;
+        }
+    }
+
+    /**
+     * Deletes every detection belonging to the given user â€” simulator
+     * reset support. In-place compaction under the store lock, one
+     * persist; other users' records preserved byte-for-byte. Returns
+     * the number of deleted records.
+     */
+    public int deleteAllByUserId(Long userId) {
+        synchronized (lock) {
+            CommitmentDetection[] kept = new CommitmentDetection[Math.max(1, detectionCount)];
+            int keptCount = 0;
+            int deleted = 0;
+            for (int i = 0; i < detectionCount; i++) {
+                if (detections[i].getBankAccount().getUser().getId().equals(userId)) {
+                    deleted++;
+                } else {
+                    kept[keptCount++] = detections[i];
+                }
+            }
+            detections = kept;
+            detectionCount = keptCount;
+            if (deleted > 0) {
+                persist();
+            }
+            return deleted;
         }
     }
 

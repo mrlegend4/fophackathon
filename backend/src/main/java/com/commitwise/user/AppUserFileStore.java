@@ -92,6 +92,32 @@ public class AppUserFileStore {
         return null;
     }
 
+    /**
+     * Atomic find-or-create by email: returns the existing user with the
+     * exact email when one exists, otherwise creates and persists a new
+     * user with a store-assigned id. Both the lookup and the creation
+     * happen inside the store lock, so concurrent callers can never
+     * create duplicates. Used by the admin simulator to resolve its
+     * dedicated user idempotently; never trusts a client-supplied id.
+     */
+    public AppUser findOrSaveByEmail(String email, String displayName) {
+        if (email == null || email.isBlank()) {
+            throw new InvalidUserException("email must not be blank");
+        }
+        synchronized (lock) {
+            for (int i = 0; i < userCount; i++) {
+                if (users[i].getEmail().equals(email)) {
+                    return users[i];
+                }
+            }
+            AppUser created = new AppUser(email, displayName);
+            created.assignId(++maxId);
+            addInternal(created);
+            persist();
+            return created;
+        }
+    }
+
     public boolean isEmpty() {
         synchronized (lock) {
             return userCount == 0;

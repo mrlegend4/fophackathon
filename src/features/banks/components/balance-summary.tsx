@@ -22,17 +22,17 @@ export function BalanceSummary({
   return (
     <section
       aria-labelledby="total-balance-heading"
-      className="rounded-xl border border-line bg-white p-5"
+      className="rounded-xl border border-[#C9DCF0] bg-[#E8F0FA] p-5"
     >
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo/10 text-indigo-pressed">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#1D4E89]">
               <WalletIcon size={18} />
             </span>
             <h2
               id="total-balance-heading"
-              className="text-sm font-medium text-muted"
+              className="text-sm font-semibold text-[#1D4E89]"
             >
               Total connected balance
             </h2>
@@ -46,7 +46,7 @@ export function BalanceSummary({
               {formatRm(total)}
             </p>
           )}
-          <p className="mt-2.5 text-xs text-muted">
+          <p className="mt-2.5 text-xs text-[#4F5B76]">
             {loading
               ? "Loading balances from the backend…"
               : `${connectedCount} connected account${connectedCount === 1 ? "" : "s"}${

@@ -1,4 +1,4 @@
-package com.commitwise.commitment;
+﻿package com.commitwise.commitment;
 
 import com.commitwise.detection.CommitmentDetection;
 import com.commitwise.detection.CommitmentDetectionFileStore;
@@ -171,6 +171,33 @@ public class CommitmentFileStore {
     public int count() {
         synchronized (lock) {
             return commitmentCount;
+        }
+    }
+
+    /**
+     * Deletes every commitment belonging to the given user â€” simulator
+     * reset support. In-place compaction under the store lock, one
+     * persist; other users' records preserved byte-for-byte. Returns
+     * the number of deleted records.
+     */
+    public int deleteAllByUserId(Long userId) {
+        synchronized (lock) {
+            Commitment[] kept = new Commitment[Math.max(1, commitmentCount)];
+            int keptCount = 0;
+            int deleted = 0;
+            for (int i = 0; i < commitmentCount; i++) {
+                if (commitments[i].getUser().getId().equals(userId)) {
+                    deleted++;
+                } else {
+                    kept[keptCount++] = commitments[i];
+                }
+            }
+            commitments = kept;
+            commitmentCount = keptCount;
+            if (deleted > 0) {
+                persist();
+            }
+            return deleted;
         }
     }
 

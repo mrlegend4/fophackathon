@@ -19,15 +19,13 @@ interface SafeToSpendProps {
 // â€” every displayed figure is a backend value, never recalculated here.
 // Loading, configuration-required and network-error states are explicit;
 // no mock fallback. A compact reserve section carries the user's persisted
-// buffer and savings-goal settings, and a successful settings save
-// refreshes the calculation.
+// buffer setting, and a successful settings save refreshes the calculation.
 export function SafeToSpend({}: SafeToSpendProps) {
   const [showMath, setShowMath] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const {
     settings,
     setMinimumSafetyBuffer,
-    setMonthlySavingsGoal,
     saveSettings,
     saving: settingsSaving,
     loading: settingsLoading,
@@ -41,7 +39,6 @@ export function SafeToSpend({}: SafeToSpendProps) {
   // buffer is reflected.
   const handleSaveSettings = (next: ReserveSettings) => {
     setMinimumSafetyBuffer(next.minimumSafetyBuffer);
-    setMonthlySavingsGoal(next.monthlySavingsGoal);
     return saveSettings(next).then(() => {
       refresh();
     });
@@ -52,26 +49,26 @@ export function SafeToSpend({}: SafeToSpendProps) {
   return (
     <section
       aria-labelledby="safe-to-spend-heading"
-      className="rounded-xl border border-line bg-white p-5 sm:p-6"
+      className="hero-gradient rounded-xl border border-[#123B66] p-5 text-white sm:p-6"
     >
       <h2
         id="safe-to-spend-heading"
-        className="text-xs font-semibold uppercase tracking-widest text-muted"
+        className="text-xs font-semibold uppercase tracking-widest text-white/80"
       >
         Safe to spend today
       </h2>
 
       {loading ? (
-        <p className="mt-4 text-3xl font-bold tabular-nums text-muted">
-          Calculatingâ€¦
+        <p className="mt-4 text-3xl font-bold tabular-nums text-white/80">
+          Calculating…
         </p>
       ) : data ? (
         <>
-          <p className="mt-3 text-4xl font-bold leading-none tabular-nums tracking-tight text-navy sm:text-5xl">
+          <p className="mt-3 text-4xl font-bold leading-none tabular-nums tracking-tight text-white sm:text-5xl">
             {formatRm(data.dailySafeToSpend)}
           </p>
           {data.overCommitted && (
-            <p className="mt-2 text-sm font-medium text-[#CD3D64]">
+            <p className="mt-2 text-sm font-medium text-[#F4A2AA]">
               You are over-committed: upcoming commitments and your safety
               buffer exceed your available balance.
             </p>
@@ -81,36 +78,37 @@ export function SafeToSpend({}: SafeToSpendProps) {
         <ConfigErrorNotice code={configError.code} message={configError.message} onOpenSettings={openSettings} />
       ) : (
         <div className="mt-3">
-          <p className="text-sm text-[#CD3D64]">Safe to Spend is unavailable right now.</p>
-          <p className="mt-1 text-xs leading-5 text-muted">{error}</p>
+          <p className="text-sm text-[#F4A2AA]">Safe to Spend is unavailable right now.</p>
+          <p className="mt-1 text-xs leading-5 text-white/80">{error}</p>
           <button
             type="button"
             onClick={refresh}
-            className="mt-3 inline-flex min-h-[32px] items-center rounded-full border border-line-strong bg-white px-3.5 text-xs font-semibold text-muted transition-colors hover:border-indigo hover:text-indigo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
+            className="mt-3 inline-flex min-h-[44px] items-center rounded-full border border-white/40 bg-white/10 px-4 text-xs font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             Try again
           </button>
         </div>
       )}
 
-      {/* Compact reserve preferences: the user's persisted buffer and
-          optional savings goal. */}
-      <div className="mt-5 rounded-lg border border-line bg-faint px-4 py-3.5">
+      {/* Compact reserve preferences: the user's persisted buffer.
+          Translucent white strip on the navy hero, so the settings stay
+          part of the hero's one look. */}
+      <div className="mt-5 rounded-lg border border-white/20 bg-white/10 px-4 py-3.5">
         {settingsLoading ? (
-          <p className="text-xs text-muted">Loading your reserve settingsâ€¦</p>
+          <p className="text-xs text-white/80">Loading your reserve settings…</p>
         ) : settings.minimumSafetyBuffer === null ? (
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs leading-5 text-[#425466]">
-              <span className="font-semibold text-navy">
+            <p className="text-xs leading-5 text-white/90">
+              <span className="font-semibold text-white">
                 No minimum safety buffer set.
               </span>{" "}
               The minimum you want to keep untouched for financial
-              security â€” required before Safe to Spend can be calculated.
+              security — required before Safe to Spend can be calculated.
             </p>
             <button
               type="button"
               onClick={openSettings}
-              className="inline-flex min-h-[32px] shrink-0 items-center rounded-full border border-line-strong bg-white px-3.5 text-xs font-semibold text-muted transition-colors hover:border-indigo hover:text-indigo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
+              className="inline-flex min-h-[44px] shrink-0 items-center rounded-full border border-white/40 bg-white/10 px-4 text-xs font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               Set buffer
             </button>
@@ -119,30 +117,16 @@ export function SafeToSpend({}: SafeToSpendProps) {
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
             <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
               <div className="flex items-center gap-1.5">
-                <dt className="text-muted">Minimum safety buffer</dt>
-                <dd className="font-semibold tabular-nums text-navy">
+                <dt className="text-white/80">Minimum safety buffer</dt>
+                <dd className="font-semibold tabular-nums text-white">
                   {formatRm(settings.minimumSafetyBuffer)}
-                </dd>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <dt className="text-muted">Savings goal / month</dt>
-                <dd
-                  className={
-                    settings.monthlySavingsGoal === null
-                      ? "text-muted"
-                      : "font-semibold tabular-nums text-navy"
-                  }
-                >
-                  {settings.monthlySavingsGoal === null
-                    ? "Optional â€” not set"
-                    : formatRm(settings.monthlySavingsGoal)}
                 </dd>
               </div>
             </dl>
             <button
               type="button"
               onClick={openSettings}
-              className="inline-flex min-h-[32px] shrink-0 items-center rounded-full border border-line-strong bg-white px-3.5 text-xs font-semibold text-muted transition-colors hover:border-indigo hover:text-indigo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
+              className="inline-flex min-h-[44px] shrink-0 items-center rounded-full border border-white/40 bg-white/10 px-4 text-xs font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               Edit
             </button>
@@ -159,7 +143,7 @@ export function SafeToSpend({}: SafeToSpendProps) {
             onClick={() => setShowMath((open) => !open)}
             aria-expanded={showMath}
             aria-controls="safe-to-spend-math"
-            className="mt-4 inline-flex min-h-[36px] items-center gap-1 text-sm font-semibold text-indigo transition-colors hover:text-indigo-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
+            className="mt-4 inline-flex min-h-[36px] items-center gap-1 text-sm font-semibold text-white transition-colors hover:text-white/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             {showMath ? "Hide" : "How this is calculated"}
             {showMath ? (
@@ -169,45 +153,45 @@ export function SafeToSpend({}: SafeToSpendProps) {
             )}
           </button>
           {showMath && (
-            <div id="safe-to-spend-math" className="mt-2 rounded-lg bg-faint p-4">
-              <p className="text-xs leading-5 text-[#425466]">
-                Daily safe to spend = (balance âˆ’ upcoming commitments âˆ’
-                minimum safety buffer) Ã· days until payday, calculated by the
+            <div id="safe-to-spend-math" className="mt-2 rounded-lg bg-white/10 p-4">
+              <p className="text-xs leading-5 text-white/90">
+                Daily safe to spend = (balance − upcoming commitments −
+                minimum safety buffer) ÷ days until payday, calculated by the
                 CommitWise engine on {data.asOf}:
               </p>
               <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-muted">Balance (B)</dt>
-                  <dd className="font-semibold tabular-nums text-navy">
+                  <dt className="text-white/80">Balance (B)</dt>
+                  <dd className="font-semibold tabular-nums text-white">
                     {formatRm(data.startingBalance)}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-muted">Commitments (C)</dt>
-                  <dd className="font-semibold tabular-nums text-navy">
+                  <dt className="text-white/80">Commitments (C)</dt>
+                  <dd className="font-semibold tabular-nums text-white">
                     {formatRm(data.upcomingCommitments)}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-muted">Safety buffer (S)</dt>
-                  <dd className="font-semibold tabular-nums text-navy">
+                  <dt className="text-white/80">Safety buffer (S)</dt>
+                  <dd className="font-semibold tabular-nums text-white">
                     {formatRm(data.minimumSafetyBuffer)}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-muted">Days to payday (D)</dt>
-                  <dd className="font-semibold tabular-nums text-navy">
+                  <dt className="text-white/80">Days to payday (D)</dt>
+                  <dd className="font-semibold tabular-nums text-white">
                     {data.daysUntilNextPayday}
                   </dd>
                 </div>
               </dl>
-              <p className="mt-2 text-xs leading-5 text-muted">
+              <p className="mt-2 text-xs leading-5 text-white/80">
                 {data.connectedAccountCount} connected account
                 {data.connectedAccountCount === 1 ? "" : "s"}
-                {" Â· "}
+                {" · "}
                 {data.eligibleSalaryCount} eligible salar
                 {data.eligibleSalaryCount === 1 ? "y" : "ies"}
-                {" Â· "}Next payday {data.nextPayday}
+                {" · "}Next payday {data.nextPayday}
               </p>
             </div>
           )}
@@ -239,20 +223,20 @@ function ConfigErrorNotice({
 }) {
   return (
     <div className="mt-3">
-      <p className="text-2xl font-bold tracking-tight text-navy">
+      <p className="text-2xl font-bold tracking-tight text-white">
         Complete your setup to see your number
       </p>
-      <p className="mt-3 text-sm leading-6 text-[#425466]">{message}</p>
+      <p className="mt-3 text-sm leading-6 text-white/90">{message}</p>
       {code === "SETTINGS_REQUIRED" ? (
         <button
           type="button"
           onClick={onOpenSettings}
-          className="mt-4 inline-flex min-h-[36px] items-center rounded-md bg-indigo px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-hover active:bg-indigo-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
+          className="mt-4 inline-flex min-h-[36px] items-center rounded-md bg-white px-4 text-sm font-semibold text-[#123B66] transition-colors hover:bg-[#E8F0FA] active:bg-[#D6E5F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           Set your minimum safety buffer
         </button>
       ) : (
-        <p className="mt-2 text-xs leading-5 text-muted">
+        <p className="mt-2 text-xs leading-5 text-white/80">
           {code === "NO_CONNECTED_ACCOUNTS" &&
             "Connect a bank account on the Accounts page, then come back."}
           {code === "ACCOUNT_BALANCE_MISSING" &&

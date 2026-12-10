@@ -130,7 +130,7 @@ export function Check() {
 
   return (
     <div className="min-h-dvh bg-canvas pb-24 md:pb-8">
-      <AppHeader onNotifications={() => {}} />
+      <AppHeader />
 
       <main className="mx-auto max-w-3xl px-4 py-6 sm:px-8 sm:py-8">
         <h1 className="text-xl font-bold tracking-tight text-navy sm:text-2xl">
@@ -202,7 +202,7 @@ export function Check() {
                     value={product}
                     onChange={(event) => setProduct(event.target.value)}
                     placeholder="e.g. New headphones"
-                    className="mt-1.5 min-h-[40px] w-full rounded-lg border border-line-strong bg-white px-3.5 text-sm text-navy placeholder:text-muted focus:border-indigo focus:outline-2 focus:outline-offset-1 focus:outline-indigo"
+                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-line-strong bg-white px-3.5 text-sm text-navy placeholder:text-muted focus:border-indigo focus:outline-2 focus:outline-offset-1 focus:outline-indigo"
                   />
                 </div>
                 <div>
@@ -221,7 +221,7 @@ export function Check() {
                     value={amount}
                     onChange={(event) => setAmount(event.target.value)}
                     placeholder="300"
-                    className="mt-1.5 min-h-[40px] w-full rounded-lg border border-line-strong bg-white px-3.5 text-sm tabular-nums text-navy placeholder:text-muted focus:border-indigo focus:outline-2 focus:outline-offset-1 focus:outline-indigo sm:w-32"
+                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-line-strong bg-white px-3.5 text-sm tabular-nums text-navy placeholder:text-muted focus:border-indigo focus:outline-2 focus:outline-offset-1 focus:outline-indigo sm:w-32"
                   />
                 </div>
               </div>
@@ -237,7 +237,7 @@ export function Check() {
                       key={quick}
                       type="button"
                       onClick={() => setAmount(String(quick))}
-                      className="inline-flex min-h-[32px] items-center rounded-full border border-line-strong bg-white px-3.5 text-xs font-semibold tabular-nums text-navy transition-colors hover:border-indigo hover:text-indigo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
+                      className="inline-flex min-h-[44px] items-center rounded-full border border-line-strong bg-white px-4 text-xs font-semibold tabular-nums text-navy transition-colors hover:border-indigo hover:text-indigo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
                     >
                       RM {quick}
                     </button>
@@ -253,7 +253,7 @@ export function Check() {
               <button
                 type="submit"
                 disabled={submitting || accountsLoading}
-                className="mt-4 inline-flex min-h-[40px] w-full items-center justify-center rounded-lg border border-transparent bg-indigo px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-hover active:bg-indigo-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo disabled:pointer-events-none disabled:bg-indigo/50 sm:w-auto"
+                className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-transparent bg-indigo px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-hover active:bg-indigo-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo disabled:pointer-events-none disabled:bg-indigo/50 sm:w-auto"
               >
                 {submitting ? "Checking…" : "Check purchase"}
               </button>
@@ -291,7 +291,7 @@ export function Check() {
               <div
                 role="status"
                 aria-label="Purchase assessment"
-                className="mt-5 rounded-lg border border-line bg-faint p-4"
+                className="mt-5 rounded-lg border border-[#C9DCF0] bg-[#E8F0FA] p-4"
               >
                 <div className="flex items-center justify-between gap-3">
                   <span
@@ -299,7 +299,7 @@ export function Check() {
                   >
                     {verdict.label}
                   </span>
-                  <span className="text-xs text-muted">
+                  <span className="text-xs text-[#4F5B76]">
                     Calculated by the CommitWise engine
                   </span>
                 </div>
@@ -307,7 +307,7 @@ export function Check() {
                 {/* The engine's projected balances — backend values. */}
                 <dl className="mt-3 grid grid-cols-2 gap-3">
                   <div>
-                    <dt className="text-[11px] text-muted">
+                    <dt className="text-[12px] text-[#4F5B76]">
                       Projected balance before
                     </dt>
                     <dd className="mt-0.5 text-sm font-semibold tabular-nums text-navy">
@@ -315,31 +315,31 @@ export function Check() {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] text-muted">
+                    <dt className="text-[12px] text-[#4F5B76]">
                       Projected balance after
                     </dt>
                     <dd
                       className={`mt-0.5 text-sm font-semibold tabular-nums ${
-                        result.safe ? "text-navy" : "text-[#CD3D64]"
+                        result.safe ? "text-navy" : "text-[#8E2B47]"
                       }`}
                     >
                       {formatRm(result.projectedBalanceAfter)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] text-muted">
+                    <dt className="text-[12px] text-[#4F5B76]">
                       Safety margin
                     </dt>
                     <dd
                       className={`mt-0.5 text-sm font-semibold tabular-nums ${
-                        result.safetyMargin < 0 ? "text-[#CD3D64]" : "text-[#0B7A57]"
+                        result.safetyMargin < 0 ? "text-[#8E2B47]" : "text-[#0B7A57]"
                       }`}
                     >
                       {formatRm(result.safetyMargin)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] text-muted">
+                    <dt className="text-[12px] text-[#4F5B76]">
                       Purchase
                     </dt>
                     <dd className="mt-0.5 text-sm font-semibold tabular-nums text-navy">
@@ -410,7 +410,7 @@ export function Check() {
               </div>
             )}
 
-            <p className="mt-4 text-[11px] leading-4 text-muted">
+            <p className="mt-4 text-[12px] leading-4 text-muted">
               Simulated check only: your account balances and transactions are
               never modified. The verdict, projected balances and safety margin
               are calculated by the CommitWise engine.

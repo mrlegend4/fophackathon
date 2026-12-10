@@ -40,16 +40,16 @@ public class UserSettingsController {
         Long userId = requireUser(userHeader);
         UserSettings settings = settingsStore.findByUserId(userId);
         if (settings == null) {
-            return ResponseEntity.ok(new UserSettingsDto(userId, null, null, false));
+            return ResponseEntity.ok(new UserSettingsDto(userId, null, false));
         }
         return ResponseEntity.ok(UserSettingsDto.from(settings));
     }
 
     /**
      * Creates or replaces the authenticated user's settings. The minimum
-     * safety buffer must be present and non-negative; the monthly savings
-     * goal is optional (null = skipped, not cleared silently — omitting it
-     * in the request clears it, matching a full-record PUT semantics).
+     * safety buffer must be present and non-negative. A legacy
+     * monthlySavingsGoal in the request body is ignored (unknown JSON
+     * fields never fail the request); it is not persisted.
      */
     @PutMapping
     public ResponseEntity<UserSettingsDto> update(
@@ -63,15 +63,11 @@ public class UserSettingsController {
         if (request.minimumSafetyBuffer().signum() < 0) {
             throw new InvalidSettingException("minimumSafetyBuffer must not be negative");
         }
-        if (request.monthlySavingsGoal() != null && request.monthlySavingsGoal().signum() < 0) {
-            throw new InvalidSettingException("monthlySavingsGoal must not be negative");
-        }
         UserSettings settings = settingsStore.findByUserId(userId);
         if (settings == null) {
-            settings = new UserSettings(userId,
-                    request.minimumSafetyBuffer(), request.monthlySavingsGoal());
+            settings = new UserSettings(userId, request.minimumSafetyBuffer());
         } else {
-            settings.update(request.minimumSafetyBuffer(), request.monthlySavingsGoal());
+            settings.update(request.minimumSafetyBuffer());
         }
         settingsStore.save(settings);
         return ResponseEntity.ok(UserSettingsDto.from(settings));

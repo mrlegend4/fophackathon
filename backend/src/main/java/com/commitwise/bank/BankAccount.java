@@ -30,6 +30,7 @@ public class BankAccount {
     private final BigDecimal availableBalance;
     private final boolean connected;
     private final String accountFingerprint;
+    private final boolean archived;
 
     /** Legacy constructor (pre-holder-name era): holder defaults to the
      *  user's display name. Preserved for SeedData and existing tests. */
@@ -45,11 +46,22 @@ public class BankAccount {
                 user.getDisplayName(), availableBalance, connected, null);
     }
 
-    /** Full current constructor. Fingerprint may be null for legacy
-     *  records (conservative duplicate policy applies to them). */
+    /** Constructor from persistence (pre-archival formats): archived
+     *  defaults to false. */
     public BankAccount(AppUser user, String bankName, String maskedAccountNumber,
                        String accountType, String accountHolderName,
                        BigDecimal availableBalance, boolean connected, String accountFingerprint) {
+        this(user, bankName, maskedAccountNumber, accountType, accountHolderName,
+                availableBalance, connected, accountFingerprint, false);
+    }
+
+    /** Full constructor including the lifecycle flag. Fingerprint may be
+     *  null for legacy records (conservative duplicate policy applies
+     *  to them). */
+    public BankAccount(AppUser user, String bankName, String maskedAccountNumber,
+                       String accountType, String accountHolderName,
+                       BigDecimal availableBalance, boolean connected, String accountFingerprint,
+                       boolean archived) {
         if (user == null) {
             throw new InvalidBankAccountException("user must not be null");
         }
@@ -70,6 +82,7 @@ public class BankAccount {
         this.availableBalance = availableBalance;
         this.connected = connected;
         this.accountFingerprint = accountFingerprint == null ? "" : accountFingerprint;
+        this.archived = archived;
     }
 
     // --- Account number canonicalization ---
@@ -195,24 +208,49 @@ public class BankAccount {
     }
 
     /**
+     * Whether the account has been removed from the active interface.
+     * Archived accounts are invisible to the user (list, counts, Safe to
+     * Spend) but remain in the file so historical transactions keep their
+     * account references. Ids are never reused; reconnecting happens
+     * only through a brand-new Connect flow.
+     */
+    public boolean isArchived() {
+        return archived;
+    }
+
+    /**
      * Replacement copy with a new balance; identity fields, connection
-     * status, holder and fingerprint carry over. The store replaces the
-     * old object on save.
+     * status, holder, fingerprint and archival state carry over. The
+     * store replaces the old object on save.
      */
     public BankAccount withAvailableBalance(BigDecimal newBalance) {
         BankAccount replacement = new BankAccount(user, bankName, maskedAccountNumber,
-                accountType, accountHolderName, newBalance, connected, accountFingerprint);
+                accountType, accountHolderName, newBalance, connected, accountFingerprint,
+                archived);
         replacement.assignId(id);
         return replacement;
     }
 
     /**
      * Replacement copy with a new connection status; identity fields,
-     * balance, holder and fingerprint carry over.
+     * balance, holder, fingerprint and archival state carry over.
      */
     public BankAccount withConnected(boolean newConnected) {
         BankAccount replacement = new BankAccount(user, bankName, maskedAccountNumber,
-                accountType, accountHolderName, availableBalance, newConnected, accountFingerprint);
+                accountType, accountHolderName, availableBalance, newConnected,
+                accountFingerprint, archived);
+        replacement.assignId(id);
+        return replacement;
+    }
+
+    /**
+     * Replacement copy with a new archival state. Archiving keeps every
+     * other field intact (historical references remain meaningful).
+     */
+    public BankAccount withArchived(boolean newArchived) {
+        BankAccount replacement = new BankAccount(user, bankName, maskedAccountNumber,
+                accountType, accountHolderName, availableBalance, connected,
+                accountFingerprint, newArchived);
         replacement.assignId(id);
         return replacement;
     }

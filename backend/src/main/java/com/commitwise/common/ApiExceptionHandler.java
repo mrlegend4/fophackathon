@@ -103,6 +103,27 @@ public class ApiExceptionHandler {
                         e.getReason() == null ? "Request failed" : e.getReason()));
     }
 
+    @ExceptionHandler(com.commitwise.exception.AdminNotAuthorizedException.class)
+    public ResponseEntity<ErrorDto> handleAdminNotAuthorized(
+            com.commitwise.exception.AdminNotAuthorizedException e) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(new ErrorDto("ADMIN_NOT_AUTHORIZED", e.getMessage()));
+    }
+
+    @ExceptionHandler(com.commitwise.exception.AdminKeyNotConfiguredException.class)
+    public ResponseEntity<ErrorDto> handleAdminKeyNotConfigured(
+            com.commitwise.exception.AdminKeyNotConfiguredException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ErrorDto("ADMIN_NOT_CONFIGURED", e.getMessage()));
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ErrorDto> handleMethodNotSupported(
+            org.springframework.web.HttpRequestMethodNotSupportedException e) {
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .body(new ErrorDto("METHOD_NOT_ALLOWED", e.getMessage()));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorDto> handleUnexpected(Exception e) {
         log.error("Unexpected server error: {}", e.getMessage());

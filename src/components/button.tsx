@@ -24,7 +24,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     return (
       <button
         ref={ref}
-        className={`inline-flex min-h-[36px] items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo disabled:pointer-events-none ${variantClasses[variant]} ${className}`}
+        className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo disabled:pointer-events-none ${variantClasses[variant]} ${className}`}
         {...props}
       >
         {icon}
@@ -48,7 +48,7 @@ export function SyncButton({
       type="button"
       onClick={onClick}
       disabled={syncing}
-      className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-md border border-transparent bg-indigo px-3.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-hover active:bg-indigo-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo disabled:pointer-events-none disabled:bg-indigo/50 sm:px-4"
+      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-transparent bg-indigo px-3.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-hover active:bg-indigo-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo disabled:pointer-events-none disabled:bg-indigo/50 sm:px-4"
     >
       <RefreshIcon
         size={14}

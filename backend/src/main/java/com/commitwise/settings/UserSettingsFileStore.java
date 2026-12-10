@@ -1,4 +1,4 @@
-package com.commitwise.settings;
+﻿package com.commitwise.settings;
 
 import com.commitwise.storage.TextRecordIO;
 import org.slf4j.Logger;
@@ -12,8 +12,10 @@ import java.nio.file.Path;
 /**
  * Plain-array store of per-user settings persisted to a text file, exactly
  * like the other stores: pipe-delimited lines, atomic writes, corrupt
- * records skipped with a warning. One line per user: userId|buffer|goal
- * (empty fields = not set).
+ * records skipped with a warning. One line per user: userId|buffer
+ * (empty buffer = not set). Legacy 3-field lines (userId|buffer|goal)
+ * written before the savings goal was removed still load: the third
+ * field is accepted and ignored, so existing files never break.
  */
 @Component
 public class UserSettingsFileStore {
@@ -34,15 +36,20 @@ public class UserSettingsFileStore {
 
     private void load() {
         TextRecordIO.readRecords(file, line -> {
-            String[] f = TextRecordIO.splitFields(line, 3);
+            // Current format: 2 fields. Legacy format: 3 fields (the
+            // removed monthly savings goal as the third) — accepted and
+            // ignored so old files keep loading unchanged.
+            String[] f = TextRecordIO.splitFields(line, 2);
+            if (f == null) {
+                f = TextRecordIO.splitFields(line, 3);
+            }
             if (f == null) {
                 return;
             }
             try {
                 Long userId = Long.parseLong(f[0].trim());
                 BigDecimal buffer = f[1].isBlank() ? null : new BigDecimal(f[1].trim());
-                BigDecimal goal = f[2].isBlank() ? null : new BigDecimal(f[2].trim());
-                UserSettings loaded = UserSettings.load(userId, buffer, goal);
+                UserSettings loaded = UserSettings.load(userId, buffer);
                 addInternal(loaded);
             } catch (RuntimeException e) {
                 log.warn("Skipping corrupt user settings record: {}", e.getMessage());
@@ -97,6 +104,32 @@ public class UserSettingsFileStore {
         }
     }
 
+    /**
+     * Deletes the settings row for the given user â€” simulator reset
+     * support. Other users' settings preserved byte-for-byte. Returns
+     * true when a row was removed.
+     */
+    public boolean deleteByUserId(Long userId) {
+        synchronized (lock) {
+            UserSettings[] kept = new UserSettings[Math.max(1, settingsCount)];
+            int keptCount = 0;
+            boolean deleted = false;
+            for (int i = 0; i < settingsCount; i++) {
+                if (settings[i].getUserId().equals(userId)) {
+                    deleted = true;
+                } else {
+                    kept[keptCount++] = settings[i];
+                }
+            }
+            settings = kept;
+            settingsCount = keptCount;
+            if (deleted) {
+                persist();
+            }
+            return deleted;
+        }
+    }
+
     private void persist() {
         String[] lines = new String[settingsCount];
         for (int i = 0; i < settingsCount; i++) {
@@ -104,9 +137,7 @@ public class UserSettingsFileStore {
             lines[i] = TextRecordIO.join(
                     s.getUserId().toString(),
                     s.getMinimumSafetyBuffer() == null ? ""
-                            : s.getMinimumSafetyBuffer().toPlainString(),
-                    s.getMonthlySavingsGoal() == null ? ""
-                            : s.getMonthlySavingsGoal().toPlainString());
+                            : s.getMinimumSafetyBuffer().toPlainString());
         }
         TextRecordIO.writeRecords(file, lines, settingsCount);
     }

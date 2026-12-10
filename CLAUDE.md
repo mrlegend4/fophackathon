@@ -133,7 +133,7 @@ Where:
 
 - B = Current Available Balance
 - C = Upcoming Confirmed Commitments before next payday
-- S = Reserved Savings / Safety Buffer
+- S = Minimum Safety Buffer
 - D = Days until next payday
 
 Purpose:

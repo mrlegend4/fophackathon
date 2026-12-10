@@ -23,6 +23,7 @@ import {
 } from "./commitment-list";
 import { RepaymentSchedule } from "./repayment-schedule";
 import { CommitmentDetailModal } from "./commitment-detail-modal";
+import { IncomeSection } from "@/features/income/components/income-section";
 import { SparklesIcon } from "@/components/icons";
 
 type Tab = "pending" | "active" | "dismissed";
@@ -31,6 +32,15 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "pending", label: "Pending" },
   { id: "active", label: "Active" },
   { id: "dismissed", label: "Dismissed" },
+];
+
+// Primary page views: recurring expenses (default — obligations users
+// must manage) and income sources. Same manual tab pattern as Money.
+type PageTab = "expenses" | "income";
+
+const PAGE_TABS: { id: PageTab; label: string }[] = [
+  { id: "expenses", label: "Expenses" },
+  { id: "income", label: "Income" },
 ];
 
 // A detection as the UI renders it, unified across backend and mock.
@@ -50,6 +60,12 @@ export function Commitments() {
     reload,
   } = useCommitments();
   const [tab, setTab] = useState<Tab>("pending");
+  // Expenses is the default view; the redirected /income deep link
+  // (?tab=income) preselects Income after mount. The URL is read in an
+  // effect, never during the first client render: SSR prerender always
+  // renders the Expenses default, so the server and client trees match
+  // (no hydration mismatch), then the deep link switches the tab.
+  const [pageTab, setPageTab] = useState<PageTab>("expenses");
   const [category, setCategory] = useState<"All" | CommitmentCategory>("All");
   const [selected, setSelected] = useState<Commitment | null>(null);
   const [scheduleExpanded, setScheduleExpanded] = useState(false);
@@ -61,6 +77,24 @@ export function Commitments() {
   // or unmount always cancels the previous one.
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // The ?tab=income deep link (from the /income redirect) selects the
+  // Income view after mount — reading it post-mount keeps the first
+  // client render identical to the server prerender. The mount flag
+  // uses requestAnimationFrame (an external system subscription), so
+  // the update is not a synchronous setState-in-effect.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  const deepLinkedIncome =
+    mounted && new URLSearchParams(window.location.search).get("tab") === "income";
+  const [lastDeepLink, setLastDeepLink] = useState(deepLinkedIncome);
+  if (lastDeepLink !== deepLinkedIncome) {
+    setLastDeepLink(deepLinkedIncome);
+    if (deepLinkedIncome) setPageTab("income");
+  }
 
   // Clear any pending notice timer (and the notice) when unmounting.
   useEffect(() => {
@@ -211,7 +245,7 @@ export function Commitments() {
 
   return (
     <div className="min-h-dvh bg-canvas pb-24 md:pb-8">
-      <AppHeader onNotifications={() => {}} />
+      <AppHeader />
 
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-8">
         <h1 className="text-xl font-bold tracking-tight text-navy sm:text-2xl">
@@ -221,7 +255,57 @@ export function Commitments() {
           Track all your financial obligations.
         </p>
 
-        <div className="mt-6 flex flex-col gap-4">
+        {/* Primary tabs: Expenses (default) | Income — the former
+          standalone Income page lives in the Income tab. */}
+        <div
+          role="tablist"
+          aria-label="Commitments views"
+          className="mt-5 grid grid-cols-2 rounded-lg border border-line bg-white p-1"
+        >
+          {PAGE_TABS.map(({ id, label }) => {
+          const isActive = pageTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`commitments-view-tab-${id}`}
+              aria-selected={isActive}
+              aria-controls={`commitments-view-panel-${id}`}
+              onClick={() => setPageTab(id)}
+              className={`inline-flex min-h-[36px] items-center justify-center rounded-md text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo ${
+                isActive
+                  ? "border border-indigo bg-indigo/10 text-indigo-pressed"
+                  : "border border-transparent text-muted hover:bg-faint hover:text-navy"
+              }`}
+            >
+              {label}
+            </button>
+          );
+          })}
+        </div>
+
+        {pageTab === "expenses" ? (
+          <section
+          role="tabpanel"
+          id="commitments-view-panel-expenses"
+          aria-labelledby="commitments-view-tab-expenses"
+          aria-label="Expenses"
+          className="mt-6 flex flex-col gap-4"
+          >
+          <div>
+            <h2
+              id="expenses-heading"
+              className="text-lg font-bold tracking-tight text-navy"
+            >
+              Expenses
+            </h2>
+            <p className="mt-0.5 text-sm text-muted">
+              Manage your recurring payment commitments.
+            </p>
+          </div>
+
+          {/* Monthly confirmed expense summary: obligations first. */}
           <CommitmentSummary
             monthlyTotal={metrics.monthlyTotal}
             activeCount={metrics.activeCount}
@@ -452,7 +536,18 @@ export function Commitments() {
             expanded={scheduleExpanded}
             onToggleExpanded={() => setScheduleExpanded((v) => !v)}
           />
-        </div>
+          </section>
+        ) : (
+          <div
+            role="tabpanel"
+            id="commitments-view-panel-income"
+            aria-labelledby="commitments-view-tab-income"
+            aria-label="Income"
+            className="mt-6"
+          >
+            <IncomeSection />
+          </div>
+        )}
       </main>
 
       <BottomNav active="commitments" />

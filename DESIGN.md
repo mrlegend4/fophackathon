@@ -1,7 +1,12 @@
----
+﻿---
 name: CommitWise
-description: Commitments-first money clarity for young Malaysian salaried workers — every number auditable.
+description: Commitments-first money clarity for young Malaysian salaried workers â€” every number auditable.
 colors:
+  brand: "#1D4E89"
+  brand-deep: "#123B66"
+  hero-gradient: "#1D4E89 to #123B66, 135deg"
+  info-surface: "#E8F0FA"
+  info-surface-border: "#C9DCF0"
   indigo: "#635BFF"
   indigo-hover: "#5851DB"
   indigo-pressed: "#4F46C4"
@@ -121,17 +126,17 @@ components:
 
 **Creative North Star: "The Ledger You Can Trust"**
 
-CommitWise is precise, grounded, and quietly confident. Every number on screen is auditable — tabular figures, exact RM values, and a paper-and-ink materiality borrowed from a well-run bank statement rather than a game. The system runs on a single indigo accent against deep navy text on an off-white canvas; there is no second voice competing for attention. Density is comfortable but never sparse: information earns its space, and whitespace separates decisions instead of decorating them.
+CommitWise is precise, grounded, and quietly confident. Every number on screen is auditable â€” tabular figures, exact RM values, and a paper-and-ink materiality borrowed from a well-run bank statement rather than a game. The system runs on a single indigo accent against deep navy text on an off-white canvas; there is no second voice competing for attention. Density is comfortable but never sparse: information earns its space, and whitespace separates decisions instead of decorating them.
 
-The surface philosophy is tonal and flat. Depth comes from hairline borders, background steps from canvas to surface to faint, and — for floating overlays only — a single soft shadow. Cards sit *on* the canvas, held by 1px lines; nothing floats at rest. Motion is color-only state transitions, unhurried and precise: hover shifts a background or border, focus draws the 2px indigo outline, disabled desaturates. No transforms, no theatrics.
+The surface philosophy is tonal and flat. Depth comes from hairline borders, background steps from canvas to surface to faint, and â€” for floating overlays only â€” a single soft shadow. Cards sit *on* the canvas, held by 1px lines; nothing floats at rest. Motion is color-only state transitions, unhurried and precise: hover shifts a background or border, focus draws the 2px indigo outline, disabled desaturates. No transforms, no theatrics.
 
 The visual anti-reference is explicit and binding: CommitWise must never look like a gamified money app (mascots, badges, confetti, coins), a neon crypto dashboard, a dense trading terminal, a generic glassmorphic AI SaaS panel, or a cheap e-wallet promo. Excessive pale-blue surfaces, unnecessary shadows, decorative icons, and whitespace that hurts information density are all out.
 
 **Key Characteristics:**
 - Single indigo accent (#635BFF) on navy text; color is a decision signal, not decoration
 - Tonal-and-flat depth: hairline borders and background steps, one shadow for overlays only
-- Tabular numbers everywhere money appears — amounts are always auditable
-- 36px minimum touch targets, 8px button radius, 16px card radius — precision over softness
+- Tabular numbers everywhere money appears â€” amounts are always auditable
+- 36px minimum touch targets, 8px button radius, 16px card radius â€” precision over softness
 - System font stack; weight and size carry hierarchy, never novel typefaces
 
 ## Colors
@@ -139,47 +144,49 @@ The visual anti-reference is explicit and binding: CommitWise must never look li
 A restrained, banker-grade palette: one accent, one ink, and a quiet warm-gray paper system.
 
 ### Primary
-- **Quiet Indigo** (#635BFF): The only accent. Primary actions (Connect, Confirm, Sync), active nav states, focus rings, and interactive emphasis. Used sparingly — a CommitWise screen at rest is mostly ink on paper with one indigo decision point. Hover deepens to #5851DB, pressed to #4F46C4; disabled is the same hue at 50% (#8E8AF5).
+- **Quiet Indigo** (#635BFF): The only accent. Primary actions (Connect, Confirm, Sync), active nav states, focus rings, and interactive emphasis. Used sparingly â€” a CommitWise screen at rest is mostly ink on paper with one indigo decision point. Hover deepens to #5851DB, pressed to #4F46C4; disabled is the same hue at 50% (#8E8AF5).
 
 ### Secondary
-- **Trust Green** family: #0E9F6E (10% tint backgrounds), #0B7A57 / #0E6E3C (text). Positive verdicts — "Can buy", income, safe outcomes. Paired as tint-plus-deep-text, never as solid fills.
+- **Trust Green** family: #0E9F6E (10% tint backgrounds), #0B7A57 / #0E6E3C (text). Positive verdicts â€” "Can buy", income, safe outcomes. Paired as tint-plus-deep-text, never as solid fills.
 - **Caution Amber** family: #D97706 (10% tint), #92400E (text). The "Consider waiting" verdict and mid-range states.
 - **Ledger Red** (#CD3D64): The "Not recommended" verdict and destructive actions. Always as a tinted or outlined treatment on white, never a solid red button.
 
 ### Neutral
-- **Deep Navy** (#0A2540): primary text — headlines, amounts, labels. The ink of the ledger.
-- **Muted Slate** (#4F5B76): secondary text — descriptions, inactive nav, supporting copy.
+- **Deep Navy** (#0A2540): primary text â€” headlines, amounts, labels. The ink of the ledger.
+- **Muted Slate** (#4F5B76): secondary text â€” descriptions, inactive nav, supporting copy.
 - **Body Slate** (#425466): long-form body copy in cards and empty states.
 - **Surface White** (#FFFFFF): cards, sheets, inputs, nav bars.
-- **Canvas** (#F7F8FA): the page background — a cool off-white one step below surface.
+- **Canvas** (#F7F8FA): the page background â€” a cool off-white one step below surface.
 - **Faint** (#F6F9FC): hover fills on ghost elements and quiet inset zones.
 - **Hairline** (#E3E8EE): default 1px borders and dividers.
 - **Strong Hairline** (#D5DAE2): borders on secondary/outline buttons and inputs.
 - **Notification Red** (#E25950): the header bell's unread dot only.
 
 ### Named Rules
-**The One Accent Rule.** Indigo is the only hue allowed to mean "interactive and important" on a resting screen. Status colors (green/amber/red) appear only where a verdict or state genuinely exists, as tint-plus-deep-text. No other accent hues exist in the system.
+**The Single Gradient Rule.** The navy hero gradient (#1D4E89 to #123B66, 135deg) exists on exactly one element per product: the Safe to Spend hero card on Today. White display figures and white/80-90 support text sit on it; nested panels are translucent white strips, never solid fills. No other element gets a gradient.
+
+**The One Accent Rule.** The brand navy (`#1D4E89`, superseding indigo during the Navy Ledger migration) is the only hue allowed to mean "interactive and important" on a resting screen. Status colors (green/amber/red) appear only where a verdict or state genuinely exists, as tint-plus-deep-text. No other accent hues exist in the system.
 
 **The Tint-Not-Fill Rule.** Semantic colors never appear as solid saturated fills. A verdict is a 10% tint background with the deep text tone from the same family (#0E9F6E/10 with #0B7A57, #D97706/10 with #92400E, #CD3D64/10 with #CD3D64).
 
-**The Bank Brand Exception.** Bank logos (Maybank #FABD00, CIMB #ED1C24, etc.) keep their real brand colors inside their logo marks only — never as UI accents. Bank colors are identity data, not palette.
+**The Bank Brand Exception.** Bank and financial-provider logos (Maybank #FABD00, CIMB #ED1C24, Touch 'n Go eWallet #003AB0, DuitNow #0A2540, etc.) keep their real brand colors inside their logo marks only — never as UI accents. Provider colors are identity data, not palette.
 
 ## Typography
 
-**Display Font:** System stack — `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`
+**Display Font:** System stack â€” `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`
 **Body Font:** Same system stack.
 **Label/Mono Font:** None distinct; tabular figures (`font-variant-numeric: tabular-nums`) do the numeric work.
 
-**Character:** One voice, native to the platform. Hierarchy is built entirely from weight (400 → 600 → 700), size, and tracking — never from a second typeface. Money is always tabular and tightly tracked so columns of RM figures align like a ledger.
+**Character:** One voice, native to the platform. Hierarchy is built entirely from weight (400 â†’ 600 â†’ 700), size, and tracking â€” never from a second typeface. Money is always tabular and tightly tracked so columns of RM figures align like a ledger.
 
 ### Hierarchy
-- **Display** (700, 36–48px, line-height 1, tracking -0.025em): the Safe-to-Spend hero number and the largest money figures only — one per screen, `tabular-nums`.
-- **Headline** (700, 20–24px, tracking -0.025em): page titles (`text-xl sm:text-2xl`), consistent across all seven screens.
-- **Title Large** (700, 30–32px): single-figure emphasis in the Money overview.
-- **Title** (600, 16–18px): card titles, list-item names, modal headings, balance figures.
+- **Display** (700, 36â€“48px, line-height 1, tracking -0.025em): the Safe-to-Spend hero number and the largest money figures only â€” one per screen, `tabular-nums`.
+- **Headline** (700, 20â€“24px, tracking -0.025em): page titles (`text-xl sm:text-2xl`), consistent across all seven screens.
+- **Title Large** (700, 30â€“32px): single-figure emphasis in the Money overview.
+- **Title** (600, 16â€“18px): card titles, list-item names, modal headings, balance figures.
 - **Body Large** (400, 16px, 1.5): intro copy and empty-state paragraphs.
-- **Body** (400, 14px, 1.5): the workhorse — descriptions, `dd` values, transaction rows. Max measure ~65–75ch within card widths.
-- **Label** (600, 12px, tracking 0.08em, uppercase): section eyebrows like "SAFE TO SPEND TODAY" — the one sanctioned eyebrow pattern, semantically a `<h2>` heading, not a decorative kicker.
+- **Body** (400, 14px, 1.5): the workhorse â€” descriptions, `dd` values, transaction rows. Max measure ~65â€“75ch within card widths.
+- **Label** (600, 12px, tracking 0.08em, uppercase): section eyebrows like "SAFE TO SPEND TODAY" â€” the one sanctioned eyebrow pattern, semantically a `<h2>` heading, not a decorative kicker.
 - **Label Nav** (500, 11px): bottom-nav item captions.
 
 ### Named Rules
@@ -189,25 +196,25 @@ A restrained, banker-grade palette: one accent, one ink, and a quiet warm-gray p
 
 ## Layout
 
-Desktop-first responsive with a mobile floor. The app shell is a sticky top header (56px, white/95 with backdrop blur, hairline bottom border) plus desktop inline nav at ≥768px and a fixed 5-tab bottom nav below it (56px rows, safe-area padded). Content is a centered `max-w-5xl` column (padding 16px mobile, 32px ≥640px), page heading first (`text-xl sm:text-2xl`), then content.
+Desktop-first responsive with a mobile floor. The app shell is a sticky top header (56px, white/95 with backdrop blur, hairline bottom border) plus desktop inline nav at â‰¥768px and a fixed 5-tab bottom nav below it (56px rows, safe-area padded). Content is a centered `max-w-5xl` column (padding 16px mobile, 32px â‰¥640px), page heading first (`text-xl sm:text-2xl`), then content.
 
-The Today dashboard is the only asymmetric grid: a 2-column split at ≥1024px (`lg:grid-cols-3` with a 2-span hero column and a 1-span rail for payday + upcoming commitments), stacked single-column below. Every other page is a single-column card stack. Spacing rhythm is 16px gaps mobile / 20px ≥640px between cards (`gap-4 lg:gap-5`); within cards 20px padding mobile / 24px ≥640px. List rows use 14px vertical padding with 12–14px gaps.
+The Today dashboard is the only asymmetric grid: a 2-column split at â‰¥1024px (`lg:grid-cols-3` with a 2-span hero column and a 1-span rail for payday + upcoming commitments), stacked single-column below. Every other page is a single-column card stack. Spacing rhythm is 16px gaps mobile / 20px â‰¥640px between cards (`gap-4 lg:gap-5`); within cards 20px padding mobile / 24px â‰¥640px. List rows use 14px vertical padding with 12â€“14px gaps.
 
 **Density doctrine:** comfortable, not sparse. Whitespace separates decision groups; it never pads a screen to look minimal. Every screen answers its one question, then stops.
 
 ## Elevation & Depth
 
-Tonal and flat, by rule. Depth is conveyed by the canvas → surface → faint background steps and hairline borders. At rest, no element casts a shadow; cards sit on the canvas held by their 1px `line` border.
+Tonal and flat, by rule. Depth is conveyed by the canvas â†’ surface â†’ faint background steps and hairline borders. At rest, no element casts a shadow; cards sit on the canvas held by their 1px `line` border.
 
 ### Shadow Vocabulary
-- **Overlay lift** (`box-shadow` at the `shadow-lg` scale, e.g. `0 10px 15px -3px rgba(10,37,64,0.1)`-class soft navy-tinted blur): modals and floating sheets only — elements genuinely detached from the page. This is the only shadow in the system.
+- **Overlay lift** (`box-shadow` at the `shadow-lg` scale, e.g. `0 10px 15px -3px rgba(10,37,64,0.1)`-class soft navy-tinted blur): modals and floating sheets only â€” elements genuinely detached from the page. This is the only shadow in the system.
 
 ### Named Rules
 **The Floating-Only Shadow Rule.** If an element is not a floating overlay, it gets no shadow. Hover states change background or border color; they never add elevation to cards or rows.
 
 ## Shapes
 
-Rounded but precise — the softness never exceeds "approachable banker." Buttons and inputs: 8px (`rounded-md`). Cards, modals, and sheet-like containers: 16px (`rounded-xl`; mobile sheets use top-only rounding, `rounded-t-xl`). Filter chips and pills: fully rounded (`rounded-full`, 32px height). Icons: 14–20px, consistent 2px-class stroke from the authored SVG set. The logo mark is the one custom silhouette: an indigo hexagonal clip with the white "C" — the only geometric brand gesture allowed.
+Rounded but precise â€” the softness never exceeds "approachable banker." Buttons and inputs: 8px (`rounded-md`). Cards, modals, and sheet-like containers: 16px (`rounded-xl`; mobile sheets use top-only rounding, `rounded-t-xl`). Filter chips and pills: fully rounded (`rounded-full`, 32px height). Icons: 14â€“20px, consistent 2px-class stroke from the authored SVG set. The logo mark is the one custom silhouette: an indigo hexagonal clip with the white "C" â€” the only geometric brand gesture allowed.
 
 ## Components
 
@@ -217,7 +224,7 @@ Rounded but precise — the softness never exceeds "approachable banker." Button
 - **Secondary (default):** white fill, navy text, 1px strong-hairline border; hover fills faint, active fills line.
 - **Ghost:** transparent, navy text; hover fills faint, active fills line.
 - **Danger:** white fill, #CD3D64 text, strong-hairline border; hover tints 5% red and 30% red border.
-- **Focus (all):** `outline: 2px solid #635BFF; outline-offset: 2px` via `focus-visible` only. Transitions are `transition-colors` — color and border only.
+- **Focus (all):** `outline: 2px solid #635BFF; outline-offset: 2px` via `focus-visible` only. Transitions are `transition-colors` â€” color and border only.
 - **Sync variant:** primary-styled with a 14px spin-animated refresh icon (the one sanctioned animation).
 
 ### Chips
@@ -227,9 +234,9 @@ Rounded but precise — the softness never exceeds "approachable banker." Button
 ### Cards / Containers
 - **Corner:** 16px (rounded-xl); mobile bottom sheets top-only
 - **Background:** surface white on canvas
-- **Shadow:** none at rest — see Elevation
+- **Shadow:** none at rest â€” see Elevation
 - **Border:** 1px hairline #E3E8EE
-- **Padding:** 20px mobile / 24px ≥640px
+- **Padding:** 20px mobile / 24px â‰¥640px
 - Empty states inside cards are honest: an explanation and one primary action, never fabricated figures
 
 ### Inputs / Fields
@@ -243,7 +250,7 @@ Rounded but precise — the softness never exceeds "approachable banker." Button
 - **Focus:** same 2px indigo outline on all nav targets
 
 ### Signature: the money figure
-The distinctive primitive is not a component class but a discipline: every amount — balances, instalments, safe-to-spend, transaction rows — renders as `tabular-nums` in navy, weight scaled to its role (600 at 14px in rows, 700 at 20–48px for heroes), tracking tight. This is CommitWise's trust gesture, and it is what makes the app read as a ledger rather than a dashboard.
+The distinctive primitive is not a component class but a discipline: every amount â€” balances, instalments, safe-to-spend, transaction rows â€” renders as `tabular-nums` in navy, weight scaled to its role (600 at 14px in rows, 700 at 20â€“48px for heroes), tracking tight. This is CommitWise's trust gesture, and it is what makes the app read as a ledger rather than a dashboard.
 
 ### Modal
 Centered (mobile: bottom sheet) on a 40% navy scrim; white, 16px radius (top-only on mobile), strong soft shadow, focus-trapped with Escape + tab cycling and focus restoration. Max 92dvh, scrollable, max-w-md.
@@ -252,15 +259,15 @@ Centered (mobile: bottom sheet) on a 40% navy scrim; white, 16px radius (top-onl
 
 ### Do:
 - **Do** use indigo for exactly one primary action per view; let everything else be ink-on-paper.
-- **Do** render every monetary figure with `tabular-nums` and tight tracking — the aligned column is the trust signal.
+- **Do** render every monetary figure with `tabular-nums` and tight tracking â€” the aligned column is the trust signal.
 - **Do** convey verdicts and states as 10% tint backgrounds with deep-tone text from the same family.
-- **Do** keep all interactive targets ≥36px (rows ≥44px where lists are dense) with the 2px indigo `focus-visible` outline.
+- **Do** keep all interactive targets â‰¥36px (rows â‰¥44px where lists are dense) with the 2px indigo `focus-visible` outline.
 - **Do** use hairline borders and canvas/surface/faint steps for depth; reserve the single soft shadow for floating overlays.
-- **Do** label data provenance honestly — live vs mock is a UI state, not a footnote.
+- **Do** label data provenance honestly â€” live vs mock is a UI state, not a footnote.
 - **Do** keep page titles at `text-xl sm:text-2xl` bold tracking-tight navy, identical across screens.
 
 ### Don't:
-- **Don't** add shadows, gradients, glow, glassmorphism, or blur to resting elements — the anti-reference list is binding.
+- **Don't** add shadows, gradients, glow, glassmorphism, or blur to resting elements â€” the anti-reference list is binding.
 - **Don't** use decorative iconography, mascots, badges, confetti, coins, or reward visuals anywhere.
 - **Don't** introduce a second accent hue, gradient text, or saturated status fills.
 - **Don't** ship proportional (non-tabular) figures in any money context.

@@ -7,7 +7,7 @@
 // backend's bankName field; unknown banks fall back to a generic navy
 // tile with initials — never to another bank.
 
-import type { BankDefinition } from "@/features/banks/types";
+import type { BankDefinition, ProviderType } from "@/features/banks/types";
 
 /**
  * Catalogue entry. `aliases` catch backend/display name variants (e.g.
@@ -20,7 +20,17 @@ export interface CatalogueBank extends BankDefinition {
   aliases?: string[];
 }
 
-/** Catalogue of selectable banks. Ordered as they should be offered. */
+/**
+ * Human label for a provider classification — used in the selection UI
+ * so non-bank providers are never presented as banks.
+ */
+export const PROVIDER_TYPE_LABEL: Record<string, string> = {
+  bank: "Bank",
+  ewallet: "E-wallet",
+  "payment-network": "Payment Network",
+};
+
+/** Catalogue of selectable providers. Ordered as they should be offered. */
 export const BANK_CATALOGUE: CatalogueBank[] = [
   {
     id: "maybank",
@@ -122,6 +132,34 @@ export const BANK_CATALOGUE: CatalogueBank[] = [
     logoBg: "#D71920",
     logoTextColor: "#FFFFFF",
   },
+  {
+    // E-wallet, not a bank — classified via providerType. The teal
+    // brand mark follows the Bank Brand Exception: identity data inside
+    // the logo mark only.
+    id: "tng-ewallet",
+    name: "Touch 'n Go eWallet",
+    shortName: "TNG eWallet",
+    aliases: ["tng", "touch n go", "touch n go ewallet", "tng wallet"],
+    bankCode: "",
+    logoText: "TNG",
+    logoBg: "#003AB0",
+    logoTextColor: "#FFFFFF",
+    providerType: "ewallet",
+  },
+  {
+    // National payment network, not a bank — classified via
+    // providerType. DuitNow itself is the transfer rails, not an
+    // account-issuing institution.
+    id: "duitnow",
+    name: "DuitNow",
+    shortName: "DuitNow",
+    aliases: ["duit now", "duitnow transfers"],
+    bankCode: "",
+    logoText: "D",
+    logoBg: "#0A2540",
+    logoTextColor: "#FFFFFF",
+    providerType: "payment-network",
+  },
 ];
 
 /** Canonical comparison key for bank names: lowercase, collapsed
@@ -167,6 +205,7 @@ export function genericBankFor(bankName: string): CatalogueBank {
     .filter((c) => /[A-Z0-9]/.test(c))
     .slice(0, 2)
     .join("");
+  const providerType = genericProviderType(displayName);
   return {
     id: `generic-${nameKey(displayName).replace(/\s+/g, "-")}`,
     name: displayName,
@@ -175,7 +214,21 @@ export function genericBankFor(bankName: string): CatalogueBank {
     logoText: initials || "?",
     logoBg: "#0A2540",
     logoTextColor: "#FFFFFF",
+    ...(providerType ? { providerType } : {}),
   };
+}
+
+/** Heuristic classification for off-catalogue names: wallet and DuitNow
+ *  variants keep their correct label; everything else stays a bank. */
+function genericProviderType(displayName: string): ProviderType | undefined {
+  const key = nameKey(displayName);
+  if (key.includes("wallet")) {
+    return "ewallet";
+  }
+  if (key.includes("duitnow") || key.includes("duit now")) {
+    return "payment-network";
+  }
+  return undefined;
 }
 
 /** All catalogue banks in offer order (for the selection UI). */

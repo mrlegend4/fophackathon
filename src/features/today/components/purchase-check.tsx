@@ -127,13 +127,13 @@ export function PurchaseCheck() {
           </div>
           <dl className="mt-3 grid grid-cols-2 gap-3">
             <div>
-              <dt className="text-[11px] text-muted">Safe to spend before</dt>
+              <dt className="text-[12px] text-muted">Safe to spend before</dt>
               <dd className="mt-0.5 text-sm font-semibold tabular-nums text-navy">
                 {formatRm(result.safeBefore)}
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] text-muted">Safe to spend after</dt>
+              <dt className="text-[12px] text-muted">Safe to spend after</dt>
               <dd className="mt-0.5 text-sm font-semibold tabular-nums text-navy">
                 {formatRm(result.safeAfter)}
               </dd>

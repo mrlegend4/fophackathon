@@ -3,14 +3,22 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BellIcon,
-  ChevronDownIcon,
   ClockIcon,
   SunIcon,
   BarChartIcon,
   BankIcon,
   WalletIcon,
 } from "@/components/icons";
+import { initUserContext } from "@/lib/user-context";
+
+// Restore the persisted user context (demo default) exactly once per
+// browser session, before any feature fetches. Safe on every page that
+// mounts the shell; a no-op after the first call.
+let contextInitialised = false;
+if (typeof window !== "undefined" && !contextInitialised) {
+  contextInitialised = true;
+  initUserContext();
+}
 
 const NAV_ITEMS = [
   { id: "today", label: "Today", href: "/", icon: SunIcon },
@@ -20,11 +28,15 @@ const NAV_ITEMS = [
   { id: "accounts", label: "Accounts", href: "/accounts", icon: BankIcon },
 ];
 
-export function AppHeader({ onNotifications }: { onNotifications: () => void }) {
+// Desktop-only top navigation. Mobile navigates through BottomNav: the
+// header is hidden below md, so no logo, bell or avatar occupies the
+// phone viewport. The old notifications bell and account menu were
+// non-functional placeholders and are removed entirely.
+export function AppHeader() {
   const pathname = usePathname();
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur-sm">
+    <header className="sticky top-0 z-30 hidden border-b border-line bg-white/95 backdrop-blur-sm md:block">
       <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-8">
         <div className="flex items-center gap-2.5">
           <span
@@ -34,13 +46,10 @@ export function AppHeader({ onNotifications }: { onNotifications: () => void }) 
           >
             <span className="text-sm font-bold text-white">C</span>
           </span>
-          <span className="hidden text-base font-semibold text-navy sm:inline">
-            CommitWise
-          </span>
+          <span className="text-base font-semibold text-navy">CommitWise</span>
         </div>
 
-        {/* Desktop navigation: the four pages, active state via pathname. */}
-        <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+        <nav aria-label="Primary" className="flex items-center gap-1">
           {NAV_ITEMS.map(({ id, label, href, icon: Icon }) => {
             const isActive = pathname === href;
             return (
@@ -60,37 +69,13 @@ export function AppHeader({ onNotifications }: { onNotifications: () => void }) 
             );
           })}
         </nav>
-
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={onNotifications}
-            aria-label="Notifications"
-            className="relative flex h-10 w-10 items-center justify-center rounded-md text-navy transition-colors hover:bg-faint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
-          >
-            <BellIcon size={20} />
-            <span className="absolute right-2 top-2 h-2 w-2 rounded-full border border-white bg-[#E25950]" />
-          </button>
-          <button
-            type="button"
-            aria-label="Account menu"
-            className="flex h-10 items-center gap-1.5 rounded-md pl-2 pr-1 transition-colors hover:bg-faint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
-          >
-            <span
-              aria-hidden="true"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-line-strong text-xs font-semibold text-navy"
-            >
-              JY
-            </span>
-            <ChevronDownIcon size={14} className="hidden text-muted sm:block" />
-          </button>
-        </div>
       </div>
     </header>
   );
 }
 
-// Mobile bottom navigation: the same five pages.
+// Mobile bottom navigation: the same five pages — the primary mobile
+// navigation at every viewport below md.
 export function BottomNav({ active }: { active: string }) {
   return (
     <nav

@@ -94,38 +94,14 @@ public class SalaryDetectionController {
 
     private SalaryDetection confirm(Long userId, Long detectionId) {
         SalaryDetection detection = requireOwnedDetection(userId, detectionId);
-        if (detection.getStatus() != SalaryDetection.Status.PENDING_CONFIRMATION) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Salary detection " + detectionId + " is already " + detection.statusLabel());
-        }
-        if (detectionStore.existsConfirmedForUserAndEmployerIgnoring(
-                userId, detection.getEmployer(), detection.getId())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "A confirmed salary for " + detection.getEmployer()
-                    + " already exists for this user");
-        }
-        if (detectionStore.countConfirmedSalariesForUser(userId)
-                >= SalaryDetectionFileStore.MAX_CONFIRMED_SALARIES) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Cannot confirm more than " + SalaryDetectionFileStore.MAX_CONFIRMED_SALARIES
-                    + " salary records");
-        }
-        detection.confirm();
-        return detectionStore.save(detection);
+        // Validation chain lives in the service so the admin simulator
+        // shares the exact same confirm rules as the normal API.
+        return detectionService.confirm(userId, detection);
     }
 
     private void dismiss(Long userId, Long detectionId) {
         SalaryDetection detection = requireOwnedDetection(userId, detectionId);
-        switch (detection.getStatus()) {
-            case CONFIRMED -> throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Salary detection " + detectionId + " is already confirmed and cannot be dismissed");
-            case DISMISSED -> throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Salary detection " + detectionId + " is already dismissed");
-            case PENDING_CONFIRMATION -> {
-                detection.dismiss();
-                detectionStore.save(detection);
-            }
-        }
+        detectionService.dismiss(userId, detection);
     }
 
     private SalaryDetection requireOwnedDetection(Long userId, Long detectionId) {

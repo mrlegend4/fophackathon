@@ -23,7 +23,7 @@ export function ConnectionStats({
         <li key={label} className="flex flex-col items-center gap-1.5 px-2 py-4 text-center">
           <Icon size={20} className="text-indigo-pressed" />
           <p className="text-sm font-semibold tabular-nums text-navy">{value}</p>
-          <p className="text-[11px] text-muted">{label}</p>
+          <p className="text-[12px] text-muted">{label}</p>
         </li>
       ))}
     </ul>

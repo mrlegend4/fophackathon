@@ -58,6 +58,7 @@ public class SafeToSpendService {
             BigDecimal bufferS,
             long daysToPaydayD,
             LocalDate nextPayday,
+            BigDecimal expectedIncomeOnNextPayday,
             BigDecimal dailySafeToSpend,
             boolean overCommitted,
             int connectedAccounts,
@@ -97,8 +98,30 @@ public class SafeToSpendService {
         boolean overCommitted = DailySafeToSpendCalculator.overCommitted(
                 balanceB, commitmentsC, bufferS);
         return new DssResult(ctx.today, balanceB, commitmentsC, bufferS,
-                daysToPaydayD, ctx.nextPayday, dss, overCommitted,
+                daysToPaydayD, ctx.nextPayday, expectedIncomeOnPayday(ctx),
+                dss, overCommitted,
                 ctx.connectedAccountCount, ctx.eligibleSalaryCount);
+    }
+
+    /**
+     * Sum of eligible salary amounts whose payday equals the engine's
+     * chosen next payday — the income expected on that date. Derived
+     * from the SAME eligibility-filtered array the engine selected the
+     * payday from; presentation-only data for the Today page, never an
+     * input to any formula. Null when the payday is null (defensive;
+     * the context never has a null payday).
+     */
+    private BigDecimal expectedIncomeOnPayday(EngineContext ctx) {
+        if (ctx.nextPayday == null) {
+            return null;
+        }
+        BigDecimal total = BigDecimal.ZERO;
+        for (int i = 0; i < ctx.eligibleSalaryCount; i++) {
+            if (ctx.eligibleSalaries[i].getNextPayday().equals(ctx.nextPayday)) {
+                total = total.add(ctx.eligibleSalaries[i].getAmount());
+            }
+        }
+        return total;
     }
 
     /** Formula 2: the purchase safety margin and verdict. */
@@ -143,17 +166,20 @@ public class SafeToSpendService {
         final UserSettings settings;
         final BalanceProjection projection;
         final LocalDate nextPayday;
-        final int connectedAccountCount;
+        final SalaryDetection[] eligibleSalaries;
         final int eligibleSalaryCount;
+        final int connectedAccountCount;
 
         EngineContext(LocalDate today, UserSettings settings, BalanceProjection projection,
-                      LocalDate nextPayday, int connectedAccountCount, int eligibleSalaryCount) {
+                      LocalDate nextPayday, SalaryDetection[] eligibleSalaries,
+                      int eligibleSalaryCount, int connectedAccountCount) {
             this.today = today;
             this.settings = settings;
             this.projection = projection;
             this.nextPayday = nextPayday;
-            this.connectedAccountCount = connectedAccountCount;
+            this.eligibleSalaries = eligibleSalaries;
             this.eligibleSalaryCount = eligibleSalaryCount;
+            this.connectedAccountCount = connectedAccountCount;
         }
     }
 
@@ -248,7 +274,7 @@ public class SafeToSpendService {
                 confirmedSalaries, nextPayday);
 
         return new EngineContext(today, settings, projection, nextPayday,
-                connectedCount, eligibleCount);
+                eligible, eligibleCount, connectedCount);
     }
 
     private static void validatePurchaseRequest(LocalDate today, BigDecimal amount,

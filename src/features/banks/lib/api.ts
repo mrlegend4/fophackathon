@@ -10,9 +10,14 @@
 // The backend only ever returns MASKED account numbers — the full number
 // exists solely inside the POST connect request body. Nothing here logs
 // request bodies or account numbers.
+//
+// X-User-Id is resolved at REQUEST time from the shared user context
+// (demo user by default; the simulator user while Simulator Mode is
+// active), so a mode switch is reflected by the very next call.
+
+import { currentUserId } from "@/lib/user-context";
 
 const API_BASE = "http://localhost:8080/api";
-const USER_ID = "1"; // demo seeded user; auth lands with real login
 const REQUEST_TIMEOUT_MS = 8000;
 
 // --- Error type: exposes the backend error code ---
@@ -80,7 +85,7 @@ async function request<T>(
     response = await fetch(`${API_BASE}${path}`, {
       method: init?.method ?? "GET",
       headers: {
-        "X-User-Id": USER_ID,
+        "X-User-Id": currentUserId(),
         ...(init?.body !== undefined ? { "Content-Type": "application/json" } : {}),
       },
       body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,

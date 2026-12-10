@@ -8,6 +8,8 @@ import {
 } from "@/features/safetospend/lib/api";
 import { onCommitmentsChanged } from "@/features/commitments/lib/use-commitments";
 import { onAccountsChanged } from "@/features/banks/lib/use-banks";
+import { onSalariesChanged } from "@/features/income/lib/use-salaries";
+import { USER_CONTEXT_EVENT } from "@/lib/user-context";
 
 // The Today page's Safe to Spend data, straight from the Java engine.
 // The response is the sole source of truth for every financial figure
@@ -163,6 +165,32 @@ export function useSafeToSpend(): SafeToSpendState {
       setReloadToken((token) => token + 1);
     });
     return unsubscribe;
+  }, []);
+
+  // A salary mutation (confirm/dismiss succeeded on the backend) changes
+  // the engine's eligible income and next payday — and therefore DSS.
+  // Same invalidation + refetch mechanism; the salary store emits only
+  // after its own successful API call, never in response to this hook.
+  useEffect(() => {
+    const unsubscribe = onSalariesChanged(() => {
+      invalidateDssGeneration();
+      setReloadToken((token) => token + 1);
+    });
+    return unsubscribe;
+  }, []);
+
+  // A user-context switch (Demo <-> Simulator) makes every engine figure
+  // stale. The generation bump guarantees an in-flight request started
+  // under the previous user can never be joined by post-switch
+  // consumers; the reload token re-runs the fetch under the new context.
+  // (The setMode flow also reloads the page, making this belt-and-braces.)
+  useEffect(() => {
+    const handler = () => {
+      invalidateDssGeneration();
+      setReloadToken((token) => token + 1);
+    };
+    window.addEventListener(USER_CONTEXT_EVENT, handler);
+    return () => window.removeEventListener(USER_CONTEXT_EVENT, handler);
   }, []);
 
   const refresh = useCallback(() => {

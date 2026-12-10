@@ -25,6 +25,7 @@ import {
   type BackendCommitment,
   type BackendDetection,
 } from "./api";
+import { currentUserId, currentMode, USER_CONTEXT_EVENT } from "@/lib/user-context";
 
 // A detection as the UI renders it, unified across backend and mock.
 export interface DetectionView {
@@ -195,12 +196,27 @@ const SERVER_SNAPSHOT: CommitmentsState = {
 // when a component mounts or the user asks for one.
 let loadStarted = false;
 let loadPromise: Promise<void> | null = null;
+// Monotonic load sequence: only the NEWEST load's response may write
+// state, so an older reload's late response cannot overwrite a newer
+// reload's data (mutation reloads and the simulator-event reload can
+// overlap).
+let loadSeq = 0;
 
 function loadFromBackend(): Promise<void> {
   if (loadStarted) return loadPromise ?? Promise.resolve();
   loadStarted = true;
+  const seq = ++loadSeq;
+  // Tag the load with the user it fetches for: a resolve after a context
+  // switch is dropped instead of writing another user's data here.
+  const loadingForUser = currentUserId();
   loadPromise = fetchCommitments()
     .then((result) => {
+      if (loadingForUser !== currentUserId()) {
+        return; // stale: context changed while this request was in flight
+      }
+      if (seq !== loadSeq) {
+        return; // stale: a newer reload superseded this load
+      }
       if (result.source === "live") {
         setState({
           commitments: result.commitments.map(backendCommitmentToView),
@@ -220,6 +236,12 @@ function loadFromBackend(): Promise<void> {
       }
     })
     .catch(() => {
+      if (loadingForUser !== currentUserId()) {
+        return; // stale failure for a previous user
+      }
+      if (seq !== loadSeq) {
+        return; // stale failure superseded by a newer reload
+      }
       loadStarted = false;
       loadPromise = null;
       setState({ loadState: "error", error: "Could not load commitments" });
@@ -233,6 +255,44 @@ function reload(): Promise<void> {
   loadPromise = null;
   setState({ loadState: "loading", error: null });
   return loadFromBackend();
+}
+
+// --- User-context switch protection ---
+// Clears user-specific data and releases the latch on a context switch;
+// the in-flight tagging above prevents a previous user's late response
+// from ever populating the store.
+
+export function resetForUserChange(): void {
+  loadStarted = false;
+  loadPromise = null;
+  state = {
+    commitments: [],
+    detections: [],
+    dismissed: [],
+    loadState: "loading",
+    error: null,
+  };
+  emit();
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener(USER_CONTEXT_EVENT, resetForUserChange);
+}
+
+// --- Simulator mutation refresh ---
+// Scenario presets and simulator resets replace the simulator user's
+// commitments server-side; the Transaction Simulator / Reset / Preset
+// components announce every successful write via this event. The store
+// reloads on it — but only in Simulator Mode, so demo commitments are
+// never touched by simulator writes (same guard pattern as the banks
+// store). Without this, the load latch above would keep serving the
+// pre-mutation snapshot on SPA navigation.
+if (typeof window !== "undefined") {
+  window.addEventListener("commitwise:simulator-transactions-updated", () => {
+    if (currentMode() === "simulator") {
+      void reload();
+    }
+  });
 }
 
 function confirm(detection: DetectionView): Promise<void> {

@@ -1,11 +1,8 @@
 package com.commitwise.bank;
 
 import com.commitwise.dto.BankAccountDtos.BankAccountDto;
-import com.commitwise.detection.CommitmentDetectionFileStore;
 import com.commitwise.exception.CommitmentNotFoundException;
 import com.commitwise.exception.CommitmentStateException;
-import com.commitwise.salary.SalaryDetectionFileStore;
-import com.commitwise.transaction.TransactionFileStore;
 import com.commitwise.user.AppUserFileStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,8 +14,11 @@ import java.math.BigDecimal;
  * Account lifecycle: connect (mock — the opening balance is manually
  * entered demo data, never bank-verified), disconnect (record retained,
  * excluded from Safe to Spend), reconnect (same record re-enabled), and
- * guarded remove. All operations are scoped to the requesting user and
- * the full account number never leaves the connect request.
+ * remove (archives the record — historical transactions keep their
+ * references, the account vanishes from the active interface, and a
+ * future Connect of the same real-world account creates a NEW record).
+ * All operations are scoped to the requesting user and the full account
+ * number never leaves the connect request.
  */
 @Service
 public class BankAccountService {
@@ -27,26 +27,19 @@ public class BankAccountService {
 
     private static final String TYPE_SAVINGS = "Savings Account";
     private static final String TYPE_CURRENT = "Current Account";
+    private static final String TYPE_EWALLET = "eWallet Account";
+    private static final String TYPE_DUITNOW = "DuitNow Account";
 
     private final AppUserFileStore users;
     private final BankAccountFileStore accounts;
-    private final TransactionFileStore transactions;
-    private final CommitmentDetectionFileStore detections;
-    private final SalaryDetectionFileStore salaryDetections;
     private final AccountFingerprintKey fingerprintKey;
 
     public BankAccountService(
             AppUserFileStore users,
             BankAccountFileStore accounts,
-            TransactionFileStore transactions,
-            CommitmentDetectionFileStore detections,
-            SalaryDetectionFileStore salaryDetections,
             AccountFingerprintKey fingerprintKey) {
         this.users = users;
         this.accounts = accounts;
-        this.transactions = transactions;
-        this.detections = detections;
-        this.salaryDetections = salaryDetections;
         this.fingerprintKey = fingerprintKey;
     }
 
@@ -78,10 +71,10 @@ public class BankAccountService {
                         "accountNumber may contain only letters, digits, spaces and hyphens");
             }
         }
-        if (accountType == null
-                || !(TYPE_SAVINGS.equals(accountType) || TYPE_CURRENT.equals(accountType))) {
+        if (accountType == null || !isAcceptedAccountType(accountType)) {
             throw new InvalidBankAccountException(
-                    "accountType must be '" + TYPE_SAVINGS + "' or '" + TYPE_CURRENT + "'");
+                    "accountType must be '" + TYPE_SAVINGS + "', '" + TYPE_CURRENT
+                    + "', '" + TYPE_EWALLET + "' or '" + TYPE_DUITNOW + "'");
         }
         if (openingBalance == null) {
             throw new InvalidBankAccountException(
@@ -120,10 +113,23 @@ public class BankAccountService {
         return accounts.findByUserId(userId);
     }
 
+    /** The account types the connect flow accepts: the two classic bank
+     *  types plus the e-wallet and payment-network labels used for
+     *  non-bank financial providers. Existing persisted values are never
+     *  re-validated, so older records stay loadable unchanged. */
+    private static boolean isAcceptedAccountType(String accountType) {
+        return TYPE_SAVINGS.equals(accountType)
+                || TYPE_CURRENT.equals(accountType)
+                || TYPE_EWALLET.equals(accountType)
+                || TYPE_DUITNOW.equals(accountType);
+    }
+
     /** Disconnects: the record is retained but excluded from Safe to
-     *  Spend aggregation (the engine skips non-connected accounts). */
+     *  Spend aggregation (the engine skips non-connected accounts).
+     *  Archived accounts cannot be disconnected (they are already
+     *  removed from the interface). */
     public BankAccount disconnect(Long userId, Long accountId) {
-        BankAccount account = requireOwned(userId, accountId);
+        BankAccount account = requireActive(userId, accountId);
         if (!account.isConnected()) {
             throw new CommitmentStateException(
                     "Account " + accountId + " is already disconnected");
@@ -133,9 +139,11 @@ public class BankAccountService {
         return updated;
     }
 
-    /** Reconnects the existing account record. */
+    /** Reconnects the existing account record. Archived accounts are not
+     *  reconnectable — a removed account comes back only through a new
+     *  Connect flow (new record, new id). */
     public BankAccount reconnect(Long userId, Long accountId) {
-        BankAccount account = requireOwned(userId, accountId);
+        BankAccount account = requireActive(userId, accountId);
         if (account.isConnected()) {
             throw new CommitmentStateException(
                     "Account " + accountId + " is already connected");
@@ -146,50 +154,29 @@ public class BankAccountService {
     }
 
     /**
-     * Permanently removes the account — only when no historical records
-     * reference it. Transactions, commitment detections and salary
-     * detections all block removal (their file records would be orphaned,
-     * since those stores skip records with unknown account references on
-     * load). Confirmed commitments are covered transitively: every
-     * commitment references a detection, which references the account.
+     * Removes the account from the active interface by ARCHIVING it.
+     * The record stays persisted (with its id) so historical
+     * transactions, commitment detections and salary detections keep
+     * their references — nothing is physically deleted. Archived
+     * accounts are invisible to the user, excluded from Safe to Spend,
+     * counts and duplicate detection, and can never be reconnected;
+     * ids are never reused. Re-connecting the same real-world account
+     * goes through Connect again and creates a NEW record.
      */
     public void remove(Long userId, Long accountId) {
-        BankAccount account = requireOwned(userId, accountId);
-
-        int transactionCount = transactions.countByAccountId(accountId);
-        int detectionCount = detections.countByAccountId(accountId);
-        int salaryCount = salaryDetections.countByAccountId(accountId);
-        if (transactionCount + detectionCount + salaryCount > 0) {
-            StringBuilder blockers = new StringBuilder();
-            String separator = "";
-            if (transactionCount > 0) {
-                blockers.append(transactionCount).append(" transaction")
-                        .append(transactionCount == 1 ? "" : "s");
-                separator = ", ";
-            }
-            if (detectionCount > 0) {
-                blockers.append(separator).append(detectionCount).append(" commitment detection")
-                        .append(detectionCount == 1 ? "" : "s");
-                separator = ", ";
-            }
-            if (salaryCount > 0) {
-                blockers.append(separator).append(salaryCount).append(" salary detection")
-                        .append(salaryCount == 1 ? "" : "s");
-            }
-            throw new AccountInUseException(
-                    "Account " + accountId + " (" + account.getBankName() + " "
-                    + account.getMaskedAccountNumber() + ") has " + blockers
-                    + " referencing it and cannot be removed");
-        }
-        accounts.removeById(accountId);
-        log.info("Removed bank account {} for user {}", accountId, userId);
+        BankAccount account = requireActive(userId, accountId);
+        accounts.save(account.withArchived(true));
+        log.info("Archived (removed) bank account {} for user {} — historical records preserved",
+                accountId, userId);
     }
 
-    /** Owned lookup: 404 for both missing ids and other users' ids, so
-     *  other users' account ids are never revealed. */
-    private BankAccount requireOwned(Long userId, Long accountId) {
+    /** Owned lookup restricted to ACTIVE accounts: 404 for missing ids,
+     *  other users' ids, and archived ids — a removed account behaves
+     *  exactly like a nonexistent one to its former owner. */
+    private BankAccount requireActive(Long userId, Long accountId) {
         BankAccount account = accounts.findById(accountId);
-        if (account == null || !account.getUser().getId().equals(userId)) {
+        if (account == null || account.isArchived()
+                || !account.getUser().getId().equals(userId)) {
             throw new CommitmentNotFoundException("Bank account " + accountId + " not found");
         }
         return account;

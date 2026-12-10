@@ -1,4 +1,4 @@
-package com.commitwise.bank;
+﻿package com.commitwise.bank;
 
 import com.commitwise.storage.TextRecordIO;
 import com.commitwise.user.AppUser;
@@ -17,13 +17,15 @@ import java.util.Locale;
  * records reference their user by id; loading requires the user store to
  * already be populated (component order guarantees this).
  *
- * <p>Persistence layout: 9 fields is current
- * {@code id|userId|bankName|maskedAccountNumber|accountType|holder|balance|connected|fingerprint};
- * 7-field lines are pre-holder records (holder defaults to the user's
- * display name, fingerprint blank); 5-field lines are the original
- * legacy rows (null balance, connected=false, then the guarded demo
- * migration). Only the masked number is ever written — the plaintext
- * number never reaches this file.</p>
+ * <p>Persistence layout: 10 fields is current
+ * {@code id|userId|bankName|maskedAccountNumber|accountType|holder|balance|connected|fingerprint|archived};
+ * 9-field lines are pre-archival records (archived=false); 7-field lines
+ * are pre-holder records (holder defaults to the user's display name,
+ * fingerprint blank); 5-field lines are the original legacy rows (null
+ * balance, connected=false, then the guarded demo migration). Only the
+ * masked number is ever written â€” the plaintext number never reaches
+ * this file. Archived records remain persisted (historical transactions
+ * keep their references) but are excluded from user-facing queries.</p>
  */
 @Component
 public class BankAccountFileStore {
@@ -54,11 +56,14 @@ public class BankAccountFileStore {
         // variables; the array inside is mutable.
         LegacyIds legacyRecordIds = new LegacyIds();
         TextRecordIO.readRecords(file, line -> {
-            // 9 fields is the current layout. A 7-field line is a record
-            // written before holder/fingerprint existed; a 5-field line is
-            // the original legacy format.
-            String[] f = TextRecordIO.splitFields(line, 9);
-            int format = 9;
+            // 10 fields is the current layout; older lines fall down the
+            // ladder and default the missing fields.
+            String[] f = TextRecordIO.splitFields(line, 10);
+            int format = 10;
+            if (f == null) {
+                f = TextRecordIO.splitFields(line, 9);
+                format = 9;
+            }
             if (f == null) {
                 f = TextRecordIO.splitFields(line, 7);
                 format = 7;
@@ -86,7 +91,14 @@ public class BankAccountFileStore {
                 boolean connected = false;
                 String holder = user.getDisplayName();
                 String fingerprint = "";
-                if (format == 9) {
+                boolean archived = false;
+                if (format == 10) {
+                    holder = TextRecordIO.unescape(f[5]);
+                    balance = f[6].isBlank() ? null : new BigDecimal(f[6].trim());
+                    connected = parseConnected(f[7]);
+                    fingerprint = TextRecordIO.unescape(f[8]);
+                    archived = parseConnected(f[9]);
+                } else if (format == 9) {
                     holder = TextRecordIO.unescape(f[5]);
                     balance = f[6].isBlank() ? null : new BigDecimal(f[6].trim());
                     connected = parseConnected(f[7]);
@@ -97,7 +109,7 @@ public class BankAccountFileStore {
                 }
                 BankAccount account = new BankAccount(user,
                         TextRecordIO.unescape(f[2]), maskedNumber, accountType,
-                        holder, balance, connected, fingerprint);
+                        holder, balance, connected, fingerprint, archived);
                 account.assignId(id);
                 addInternal(account);
                 if (format == 5) {
@@ -162,7 +174,7 @@ public class BankAccountFileStore {
      * <p><b>Conservative (legacy and key-rotated):</b> for stored records
      * whose fingerprint is blank or was produced under a foreign key,
      * duplicates are detected by normalized bank-name equality plus the
-     * same last four digits. Deliberately over-strict — a false block is
+     * same last four digits. Deliberately over-strict â€” a false block is
      * a moment's confusion, a missed duplicate is corrupted financial
      * data. Exact detection is impossible for legacy pre-masked rows and
      * this layer is not claimed to be equivalent to it.</p>
@@ -182,10 +194,17 @@ public class BankAccountFileStore {
                 if (!account.getUser().getId().equals(userId)) {
                     continue;
                 }
+                // Archived accounts were removed by the user: they must
+                // not block a new Connect of the same real-world account
+                // (which creates a fresh record with a new id). Duplicate
+                // detection stays fully enforced for ACTIVE accounts.
+                if (account.isArchived()) {
+                    continue;
+                }
                 String storedFingerprint = account.getAccountFingerprint();
                 boolean storedIsTrusted = activeKey.matchesActiveKey(storedFingerprint);
 
-                // Layer 1 — exact: both fingerprints under the active key.
+                // Layer 1 â€” exact: both fingerprints under the active key.
                 if (storedIsTrusted
                         && submittedFingerprint != null && !submittedFingerprint.isBlank()
                         && storedFingerprint.equals(submittedFingerprint)) {
@@ -193,7 +212,7 @@ public class BankAccountFileStore {
                             + " account (" + account.getMaskedAccountNumber() + ")";
                 }
 
-                // Layer 2 — conservative: only for records whose
+                // Layer 2 â€” conservative: only for records whose
                 // fingerprint is untrusted (blank or foreign key id). It
                 // also catches old-vs-old duplicates after key loss,
                 // where two records share a foreign-key fingerprint but
@@ -207,7 +226,7 @@ public class BankAccountFileStore {
                             + account.getMaskedAccountNumber()
                             + ") could not be fingerprint-matched (legacy or rotated "
                             + "key) and shares this bank and the same last four "
-                            + "digits; it may be the same account — reconnect it "
+                            + "digits; it may be the same account â€” reconnect it "
                             + "instead of adding it again";
                 }
             }
@@ -250,15 +269,15 @@ public class BankAccountFileStore {
 
     /**
      * One-time initialisation of the three approved demo balances. Matches
-     * the exact demo accounts by (userId=1, accountId, bankName) together —
-     * never bank name alone — and only fills a NULL balance, so:
+     * the exact demo accounts by (userId=1, accountId, bankName) together â€”
+     * never bank name alone â€” and only fills a NULL balance, so:
      * restart never resets user-modified values, other users and unknown
      * banks are untouched, and re-running is a no-op. Completion is tracked
      * implicitly by the data itself: an initialised account has a non-null
      * balance on disk, which both blocks re-initialisation and lets an
      * interrupted migration resume safely (the next start re-checks and
      * fills only what is still null). No separate flag file, no repeated
-     * defaults per load — the loop below finds nothing to do after the
+     * defaults per load â€” the loop below finds nothing to do after the
      * first successful persist. Only accounts loaded from legacy 5-field
      * lines (no connection field ever written) receive connected=true;
      * 7-field records keep their explicitly written connection status.
@@ -360,14 +379,63 @@ public class BankAccountFileStore {
         }
     }
 
-    /** Accounts of one user, newest id first. */
+    /** Active (non-archived) accounts of one user, newest id first. */
     public BankAccount[] findByUserId(Long userId) {
+        return findInternal(userId, false);
+    }
+
+    /**
+     * Deletes every account belonging to the given user â€” simulator
+     * reset support. Compacts the array in place under the store lock,
+     * then persists through the existing mechanism. Other users'
+     * records (including their archived accounts) are preserved
+     * byte-for-byte. Callers must ensure the user's transactions are
+     * deleted first so no dangling references remain. Returns the number
+     * of deleted accounts.
+     */
+    public int deleteAllByUserId(Long userId) {
+        synchronized (lock) {
+            BankAccount[] kept = new BankAccount[Math.max(1, accountCount)];
+            int keptCount = 0;
+            int deleted = 0;
+            for (int i = 0; i < accountCount; i++) {
+                if (accounts[i].getUser().getId().equals(userId)) {
+                    deleted++;
+                } else {
+                    kept[keptCount++] = accounts[i];
+                }
+            }
+            accounts = kept;
+            accountCount = keptCount;
+            if (deleted > 0) {
+                persist();
+            }
+            return deleted;
+        }
+    }
+
+    /**
+     * ALL accounts of one user â€” including archived records. Used by
+     * historical queries (e.g. transaction history) where archival must
+     * never hide the past. Active-account consumers (Safe to Spend,
+     * detection runs, the account list) keep using findByUserId.
+     */
+    public BankAccount[] findByUserIdIncludingArchived(Long userId) {
+        return findInternal(userId, true);
+    }
+
+    /** Shared user-scoped scan; includeArchived selects the visibility. */
+    private BankAccount[] findInternal(Long userId, boolean includeArchived) {
         BankAccount[] result = new BankAccount[accountCount];
         int found = 0;
         synchronized (lock) {
             for (int i = 0; i < accountCount; i++) {
-                if (accounts[i].getUser().getId().equals(userId)) {
-                    result[found++] = accounts[i];
+                BankAccount account = accounts[i];
+                if (!includeArchived && account.isArchived()) {
+                    continue; // removed accounts are invisible to active queries
+                }
+                if (account.getUser().getId().equals(userId)) {
+                    result[found++] = account;
                 }
             }
         }
@@ -400,7 +468,8 @@ public class BankAccountFileStore {
                     a.getAvailableBalance() == null ? ""
                             : a.getAvailableBalance().toPlainString(),
                     a.isConnected() ? "true" : "false",
-                    a.getAccountFingerprint() == null ? "" : a.getAccountFingerprint());
+                    a.getAccountFingerprint() == null ? "" : a.getAccountFingerprint(),
+                    a.isArchived() ? "true" : "false");
         }
         TextRecordIO.writeRecords(file, lines, accountCount);
     }
