@@ -14,6 +14,9 @@ WORKDIR /build
 # Wrapper first: dependency layers cache separately from source changes.
 COPY .mvn/ .mvn/
 COPY mvnw mvnw.cmd pom.xml ./
+# Source required by the build stage: without it, compile produces no
+# classes and spring-boot repackage fails with "Unable to find main class".
+COPY src/ src/
 # Tests run on the CI/development machine, not inside the image build.
 RUN chmod +x mvnw && ./mvnw -B clean package -DskipTests
 
