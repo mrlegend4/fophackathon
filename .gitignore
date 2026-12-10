@@ -43,6 +43,11 @@ next-env.d.ts
 # Backend secrets
 backend/.env
 
+# Backend runtime logs (dev tooling output; never commit)
+backend/*.log
+backend-restore3.log
+backend-restore3.err.log
+
 # Account fingerprint key (HMAC key for duplicate detection) — never commit
 backend/data/account-key.bin
 

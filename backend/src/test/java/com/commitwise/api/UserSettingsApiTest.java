@@ -1,4 +1,4 @@
-﻿package com.commitwise.api;
+package com.commitwise.api;
 
 import com.commitwise.settings.UserSettingsFileStore;
 import org.junit.jupiter.api.BeforeEach;

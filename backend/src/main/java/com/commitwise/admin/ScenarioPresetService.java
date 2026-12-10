@@ -1,4 +1,4 @@
-﻿package com.commitwise.admin;
+package com.commitwise.admin;
 
 import com.commitwise.bank.BankAccount;
 import com.commitwise.bank.BankAccountService;
@@ -129,18 +129,26 @@ public class ScenarioPresetService {
     }
 
     public PresetResult apply(com.commitwise.dto.SimulatorDtos.PresetId preset) {
-        return simulatorLock.withLock(() -> {
-            Long simUserId = simulatorUser.requireSimulatorUserId();
-            LocalDate today = LocalDate.now(clock);
-            try {
-                // Reset-first: presets always start from an empty
-                // simulator dataset (identity preserved).
-                resetService.resetInternal();
-                return build(preset, simUserId, today);
-            } catch (PresetFailure failure) {
-                return failure.result;
-            }
-        });
+        return simulatorLock.withLock(() -> applyInternal(preset));
+    }
+
+    /**
+     * Preset application WITHOUT acquiring the simulator lock: the
+     * caller must already hold it (SimulatorResetService composes
+     * reset-then-rebuild as one serialized operation). Behaviour is
+     * otherwise identical to {@link #apply}.
+     */
+    PresetResult applyInternal(com.commitwise.dto.SimulatorDtos.PresetId preset) {
+        Long simUserId = simulatorUser.requireSimulatorUserId();
+        LocalDate today = LocalDate.now(clock);
+        try {
+            // Reset-first: presets always start from an empty
+            // simulator dataset (identity preserved).
+            resetService.resetInternal();
+            return build(preset, simUserId, today);
+        } catch (PresetFailure failure) {
+            return failure.result;
+        }
     }
 
     // --- Scenario construction: fixed server-owned definitions ---

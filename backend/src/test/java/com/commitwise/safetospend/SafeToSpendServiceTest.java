@@ -1,4 +1,4 @@
-﻿package com.commitwise.safetospend;
+package com.commitwise.safetospend;
 
 import com.commitwise.bank.BankAccount;
 import com.commitwise.bank.BankAccountFileStore;

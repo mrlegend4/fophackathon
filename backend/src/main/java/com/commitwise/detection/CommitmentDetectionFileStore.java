@@ -1,4 +1,4 @@
-﻿package com.commitwise.detection;
+package com.commitwise.detection;
 
 import com.commitwise.bank.BankAccount;
 import com.commitwise.bank.BankAccountFileStore;

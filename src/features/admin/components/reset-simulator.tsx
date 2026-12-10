@@ -124,11 +124,13 @@ export function ResetSimulator({
         Reset Simulator
       </h2>
       <p className="mt-1 text-xs leading-5 text-muted">
-        Permanently clears ALL simulator financial data: bank accounts,
-        transactions, commitments, commitment detections, salary
-        detections and user settings. The Simulator User identity is
-        preserved and the original Demo User&apos;s data is never
-        affected. This cannot be undone.
+        Permanently clears ALL simulator financial data, then rebuilds
+        the default simulator dataset: bank accounts, transactions,
+        commitments, commitment detections, salary detections and user
+        settings. The Simulator User identity is preserved and the
+        original Demo User&apos;s data is never affected. The cleared
+        data cannot be recovered; the rebuild restores only the
+        predefined default scenario.
       </p>
 
       {/* Outcome banners */}
@@ -149,6 +151,11 @@ export function ResetSimulator({
             </li>
           </ul>
           <p className="mt-1.5 text-xs">
+            {outcome.result.reinitialized
+              ? "Default dataset rebuilt — accounts, transactions, income and commitments are consistent again."
+              : "Dataset not rebuilt (backend version without rebuild)."}
+          </p>
+          <p className="mt-1 text-xs">
             Simulator User preserved · Demo data unaffected.
           </p>
         </div>

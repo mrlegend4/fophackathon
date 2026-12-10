@@ -1,4 +1,4 @@
-﻿package com.commitwise.settings;
+package com.commitwise.settings;
 
 import com.commitwise.storage.TextRecordIO;
 import org.slf4j.Logger;

@@ -1,12 +1,14 @@
-﻿package com.commitwise.admin;
+package com.commitwise.admin;
 
 import com.commitwise.bank.BankAccount;
 import com.commitwise.bank.BankAccountFileStore;
 import com.commitwise.bank.BankAccountService;
 import com.commitwise.commitment.CommitmentFileStore;
+import com.commitwise.commitment.CommitmentService;
 import com.commitwise.detection.CommitmentDetectionFileStore;
 import com.commitwise.exception.AdminNotAuthorizedException;
 import com.commitwise.salary.SalaryDetectionFileStore;
+import com.commitwise.salary.SalaryDetectionService;
 import com.commitwise.settings.UserSettings;
 import com.commitwise.settings.UserSettingsFileStore;
 import com.commitwise.transaction.Transaction;
@@ -69,9 +71,24 @@ class SimulatorFoundationTest {
         simulatorUser = new SimulatorUserService(users);
         transactionService = new TransactionService(
                 transactions, bankAccounts, simulatorUser, simulatorLock);
+        // Reset needs the preset service for reset-and-rebuild; construct
+        // both with the two-phase wiring the production context uses.
+        SalaryDetectionService salaryServiceForReset = new SalaryDetectionService(
+                bankAccounts, transactions, salaryDetections,
+                new com.commitwise.salary.IncomeAnalysisService(), null,
+                new tools.jackson.databind.ObjectMapper());
+        CommitmentService commitmentServiceForReset =
+                new CommitmentService(commitmentDetections, commitments);
+        SimulatorInitMarker markerForReset = new SimulatorInitMarker(tempDir.toString());
+        ScenarioPresetService presetServiceForReset = new ScenarioPresetService(
+                simulatorUser, simulatorLock, null, bankAccountService,
+                transactionService, salaryServiceForReset, salaryDetections,
+                commitmentServiceForReset, commitmentDetections, settings,
+                java.time.Clock.systemDefaultZone());
         resetService = new SimulatorResetService(
                 simulatorUser, simulatorLock, salaryDetections, commitmentDetections,
-                commitments, transactions, bankAccounts, settings);
+                commitments, transactions, bankAccounts, settings,
+                presetServiceForReset, markerForReset);
     }
 
     // ---- Simulator user resolution ----

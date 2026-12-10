@@ -1,4 +1,4 @@
-﻿package com.commitwise.commitment;
+package com.commitwise.commitment;
 
 import com.commitwise.detection.CommitmentDetection;
 import com.commitwise.detection.CommitmentDetectionFileStore;

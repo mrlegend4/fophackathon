@@ -234,12 +234,19 @@ public class AdminSimulatorController {
         }
     }
 
+    /**
+     * Explicit admin reset: clears the Simulator User's financial
+     * records and immediately rebuilds the complete default dataset
+     * (the same preset a fresh deployment auto-initializes), all under
+     * one lock so the result is never a half-cleared state visible to
+     * the app. Never touches the Demo User or any other user.
+     */
     @PostMapping("/reset")
     public ResponseEntity<ResetDto> reset(
             @RequestHeader(value = "X-Admin-Key", required = false) String adminKeyHeader) {
         adminKey.requireAdmin(adminKeyHeader);
-        ResetDto result = ResetDto.from(resetService.reset());
-        return ResponseEntity.ok(result);
+        SimulatorResetService.ResetAndRebuildResult result = resetService.resetAndRebuild();
+        return ResponseEntity.ok(ResetDto.from(result.cleared(), result.rebuilt()));
     }
 
     /**

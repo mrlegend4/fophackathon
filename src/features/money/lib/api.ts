@@ -9,7 +9,9 @@ import { currentUserId } from "@/lib/user-context";
 // backend's machine-readable code. The aggregation spans the user's FULL
 // transaction history (archived and disconnected accounts included,
 // TRANSFER excluded) â€” this client performs no financial arithmetic.
-const API_BASE = "http://localhost:8080/api";
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE_URL ??
+  "http://localhost:8080/api";
 const REQUEST_TIMEOUT_MS = 8000;
 /** A backend error response: {error, message} JSON, or a network failure. */
 export class MoneyApiError extends Error {

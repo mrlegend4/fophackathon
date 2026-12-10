@@ -1,0 +1,11 @@
+# Never copy into the build context: secrets, keys and local data.
+.env
+data/
+target/
+backend-restart.log
+*.log
+
+# IDE and tooling noise
+.idea/
+.vscode/
+HELP.md

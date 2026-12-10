@@ -1,4 +1,4 @@
-﻿package com.commitwise.salary;
+package com.commitwise.salary;
 
 import com.commitwise.bank.BankAccount;
 import com.commitwise.bank.BankAccountFileStore;

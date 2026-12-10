@@ -1,4 +1,4 @@
-﻿package com.commitwise.admin;
+package com.commitwise.admin;
 
 import com.commitwise.bank.BankAccount;
 import com.commitwise.bank.BankAccountFileStore;
@@ -69,6 +69,7 @@ class ScenarioPresetServiceTest {
     private SimulatorLock simulatorLock;
     private SimulatorResetService resetService;
     private ScenarioPresetService presetService;
+    private SimulatorInitMarker marker;
 
     private AppUser demoUser;
 
@@ -93,13 +94,19 @@ class ScenarioPresetServiceTest {
                 new com.commitwise.salary.IncomeAnalysisService(), null,
                 new tools.jackson.databind.ObjectMapper());
         commitmentService = new CommitmentService(commitmentDetections, commitments);
+        marker = new SimulatorInitMarker(tempDir.toString());
         resetService = new SimulatorResetService(
                 simulatorUser, simulatorLock, salaryStore, commitmentDetections,
-                commitments, transactions, bankAccounts, settings);
+                commitments, transactions, bankAccounts, settings, null, marker);
+        // Re-wire: the preset service needs the reset service, and the
+        // reset service needs the preset service for reset-and-rebuild.
         presetService = new ScenarioPresetService(
                 simulatorUser, simulatorLock, resetService, bankAccountService,
                 transactionService, salaryService, salaryStore, commitmentService,
                 commitmentDetections, settings, FIXED_CLOCK);
+        resetService = new SimulatorResetService(
+                simulatorUser, simulatorLock, salaryStore, commitmentDetections,
+                commitments, transactions, bankAccounts, settings, presetService, marker);
     }
 
     // ---- All five presets ----

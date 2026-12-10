@@ -17,7 +17,9 @@
 
 import { currentUserId } from "@/lib/user-context";
 
-const API_BASE = "http://localhost:8080/api";
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE_URL ??
+  "http://localhost:8080/api";
 const REQUEST_TIMEOUT_MS = 8000;
 
 // --- Error type: exposes the backend error code ---

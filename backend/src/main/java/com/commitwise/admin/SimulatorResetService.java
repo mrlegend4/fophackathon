@@ -38,6 +38,8 @@ public class SimulatorResetService {
     private final TransactionFileStore transactions;
     private final BankAccountFileStore bankAccounts;
     private final UserSettingsFileStore settings;
+    private final ScenarioPresetService presetService;
+    private final SimulatorInitMarker marker;
 
     public SimulatorResetService(
             SimulatorUserService simulatorUser,
@@ -47,7 +49,9 @@ public class SimulatorResetService {
             CommitmentFileStore commitments,
             TransactionFileStore transactions,
             BankAccountFileStore bankAccounts,
-            UserSettingsFileStore settings) {
+            UserSettingsFileStore settings,
+            @org.springframework.context.annotation.Lazy ScenarioPresetService presetService,
+            SimulatorInitMarker marker) {
         this.simulatorUser = simulatorUser;
         this.simulatorLock = simulatorLock;
         this.salaryDetections = salaryDetections;
@@ -56,6 +60,8 @@ public class SimulatorResetService {
         this.transactions = transactions;
         this.bankAccounts = bankAccounts;
         this.settings = settings;
+        this.presetService = presetService;
+        this.marker = marker;
     }
 
     /** Outcome: per-stage deletion counts, or the failed stage. */
@@ -133,6 +139,35 @@ public class SimulatorResetService {
         return new ResetResult(salaryDeleted, commitmentDetectionsDeleted,
                 commitmentsDeleted, transactionsDeleted, accountsDeleted,
                 settingsDeleted);
+    }
+
+    /**
+     * Resets and then rebuilds the default simulator dataset in one
+     * serialized operation (reset-then-apply, exactly the preset
+     * pipeline's composition): after a successful call the Simulator
+     * User holds the same complete predefined dataset as a fresh
+     * deployment, and the initialization marker is set to COMPLETE so
+     * the next startup skips auto-init. The reset stage failures keep
+     * the honest model above; a rebuild stage failure surfaces the
+     * preset's stage report and leaves the previous marker state — an
+     * explicit re-run completes recovery.
+     */
+    public ResetAndRebuildResult resetAndRebuild() {
+        return simulatorLock.withLock(() -> {
+            ResetResult cleared = resetInternal();
+            ScenarioPresetService.PresetResult rebuilt =
+                    presetService.applyInternal(SimulatorAutoInitService.DEFAULT_PRESET);
+            if (rebuilt.success()) {
+                marker.writeComplete();
+            }
+            return new ResetAndRebuildResult(cleared, rebuilt);
+        });
+    }
+
+    /** Combined outcome for the admin reset-with-rebuild endpoint. */
+    public record ResetAndRebuildResult(
+            ResetResult cleared,
+            ScenarioPresetService.PresetResult rebuilt) {
     }
 
     /**

@@ -1,4 +1,4 @@
-﻿package com.commitwise.bank;
+package com.commitwise.bank;
 
 import com.commitwise.storage.TextRecordIO;
 import com.commitwise.user.AppUser;

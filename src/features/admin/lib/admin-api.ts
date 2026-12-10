@@ -12,7 +12,9 @@
 // to normal feature APIs. Hackathon-grade shared-secret authentication;
 // not a replacement for real auth.
 
-const API_BASE = "http://localhost:8080/api";
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE_URL ??
+  "http://localhost:8080/api";
 const REQUEST_TIMEOUT_MS = 8000;
 
 export class AdminApiError extends Error {
@@ -312,7 +314,9 @@ export function createSimulatorTransaction(
 
 // --- Reset simulator contract (Java: SimulatorDtos.ResetDto) ---
 
-/** Per-stage deletion counts from a successful reset. */
+/** Per-stage deletion counts from a successful reset, plus the
+ *  rebuild outcome: the backend recreates the default simulator
+ *  dataset after clearing (reinitialized=true, rebuildStage=null). */
 export interface ResetResult {
   salaryDetectionsDeleted: number;
   commitmentDetectionsDeleted: number;
@@ -320,6 +324,10 @@ export interface ResetResult {
   transactionsDeleted: number;
   bankAccountsDeleted: number;
   settingsDeleted: boolean;
+  /** True when the default dataset was rebuilt after the clear. */
+  reinitialized: boolean;
+  /** Failed rebuild stage, or null on success. */
+  rebuildStage: string | null;
   message: string;
 }
 
